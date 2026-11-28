@@ -1,0 +1,99 @@
+{
+  "about": "Pairing URI parsing. 'name' null means absent. fp must be 43 base64url chars, token 22.",
+  "valid": [
+    {
+      "name": "full",
+      "uri": "synq://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=47474&h=192.168.1.20,fd7a:115c:a1e0::1&n=Ali%27nin%20MacBook%20%C3%A7",
+      "expect": {
+        "fp": "jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8",
+        "token": "AAECAwQFBgcICQoLDA0ODw",
+        "port": 47474,
+        "hosts": [
+          "192.168.1.20",
+          "fd7a:115c:a1e0::1"
+        ],
+        "name": "Ali'nin MacBook ç"
+      }
+    },
+    {
+      "name": "no name, one host, extra param, reordered",
+      "uri": "synq://pair?h=mac.local&x=1&p=1&t=AAECAwQFBgcICQoLDA0ODw&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&v=1",
+      "expect": {
+        "fp": "jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8",
+        "token": "AAECAwQFBgcICQoLDA0ODw",
+        "port": 1,
+        "hosts": [
+          "mac.local"
+        ],
+        "name": null
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong scheme",
+      "uri": "http://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=47474&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "wrong path",
+      "uri": "synq://pear?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=47474&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "missing h",
+      "uri": "synq://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=47474",
+      "error": "invalid"
+    },
+    {
+      "name": "empty h",
+      "uri": "synq://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=47474&h=",
+      "error": "invalid"
+    },
+    {
+      "name": "missing fp",
+      "uri": "synq://pair?v=1&t=AAECAwQFBgcICQoLDA0ODw&p=47474&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "fp wrong length",
+      "uri": "synq://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m&t=AAECAwQFBgcICQoLDA0ODw&p=47474&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "fp not base64url",
+      "uri": "synq://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m+&t=AAECAwQFBgcICQoLDA0ODw&p=47474&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "token wrong length",
+      "uri": "synq://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAEC&p=47474&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "port zero",
+      "uri": "synq://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=0&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "port too big",
+      "uri": "synq://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=65536&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "port not a number",
+      "uri": "synq://pair?v=1&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=80a&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "missing v",
+      "uri": "synq://pair?fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=47474&h=a",
+      "error": "invalid"
+    },
+    {
+      "name": "v 2",
+      "uri": "synq://pair?v=2&fp=jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8&t=AAECAwQFBgcICQoLDA0ODw&p=47474&h=a",
+      "error": "unsupported"
+    }
+  ]
+}

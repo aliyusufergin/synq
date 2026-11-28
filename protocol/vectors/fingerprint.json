@@ -1,0 +1,12 @@
+{
+  "about": "Fingerprint = base64url(SHA-256(SubjectPublicKeyInfo DER)), no padding. Certificates in 'rejected' do not carry a P-256 key and must be refused. 'spki_der_base64' is given to help debugging.",
+  "cert_der_base64": "MIIBYzCCAQqgAwIBAgIUX2tusG6Cd7Z4ldWZgy8lXwn0uaMwCgYIKoZIzj0EAwIwDzENMAsGA1UEAwwEc3lucTAgFw0yNjExMjgxNDM5MjhaGA8yMTI2MTEwNDE0MzkyOFowDzENMAsGA1UEAwwEc3lucTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABHkcEPJjCIWvlDbhhlq+JwSkPAcAOYRGxacedj+Rf/m3UtuS++djyKAmSv6949ggNR9Thjfnjc+GDdcGs8e2XXSjQjBAMB0GA1UdDgQWBBR5dWLSGuaulnODo1I1rLdAOVYuHDAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIHgDAKBggqhkjOPQQDAgNHADBEAiA6IMB6T4olOAoIQttExEWdvCwmDf4UCNnSlY7xWTA4mgIgfbSFi/RtZ6/2TtGNpCQTjxdc5kC+TPmjaDNbceDAycM=",
+  "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEeRwQ8mMIha+UNuGGWr4nBKQ8BwA5hEbFpx52P5F/+bdS25L752PIoCZK/r3j2CA1H1OGN+eNz4YN1wazx7ZddA==",
+  "fingerprint": "jxTxjXKusqXaQ8rycfG7QP6JV5TK3X2RVSRFlN8H9m8",
+  "rejected": [
+    {
+      "name": "secp256k1 key",
+      "cert_der_base64": "MIIBYDCCAQegAwIBAgIUDLXgrg5lDJL7XJLX0QHmawShGlEwCgYIKoZIzj0EAwIwDzENMAsGA1UEAwwEc3lucTAgFw0yNjExMjgxNDUxNDVaGA8yMTI2MTEwNDE0NTE0NVowDzENMAsGA1UEAwwEc3lucTBWMBAGByqGSM49AgEGBSuBBAAKA0IABDgt6DyHzqd6Z7Jm/PADsQnb+DkzltQ8YrsQ6btpcjoQOPB2Q2NFfsA64ZxvBY7DxvUcH4mrHpT0Xvisuwo6d6SjQjBAMB0GA1UdDgQWBBSHJVGJXseBt/wWGwLsIh2cF+xtvjAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIHgDAKBggqhkjOPQQDAgNHADBEAiA77IEn2oz1dvsiv0BpzWXeHUSwUEP8mOm/xr0+z0Al9wIgQB8912Fn0eRM0Y0Q+eJeW2XG5r2p7+jeqQ8z346Av+4="
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "about": "Frame codec. 'valid': decoding 'hex' yields one frame of 'type' whose payload is 'payload' (UTF-8) or 'payload_hex'. 'stream': decoding yields the JSON payloads in 'expect' in order, skipping unknown types. 'invalid': decoding 'hex' as a complete stream fails with 'error'. 'max_length_frame': a frame of exactly the maximum length is valid; only its header is given (hex) and its type.",
+  "max_length": 1048577,
+  "valid": [
+    {
+      "name": "hello",
+      "hex": "00000034017b2274223a2268656c6c6f222c2276223a312c226e616d65223a224d6163222c22706c6174666f726d223a226d61636f73227d",
+      "type": 1,
+      "payload": "{\"t\":\"hello\",\"v\":1,\"name\":\"Mac\",\"platform\":\"macos\"}"
+    },
+    {
+      "name": "unicode text",
+      "hex": "00000024017b2274223a22636c6970222c2274657874223a22c3a7c49fc4b1c59f20f09f9982227d",
+      "type": 1,
+      "payload": "{\"t\":\"clip\",\"text\":\"çğış 🙂\"}"
+    },
+    {
+      "name": "empty payload, unknown type",
+      "hex": "000000017f",
+      "type": 127,
+      "payload_hex": ""
+    },
+    {
+      "name": "binary payload, unknown type",
+      "hex": "0000000502000102ff",
+      "type": 2,
+      "payload_hex": "000102ff"
+    }
+  ],
+  "stream": {
+    "hex": "00000013017b2274223a2270696e67222c226e223a377d0000000809736b6970206d6500000013017b2274223a22706f6e67222c226e223a377d",
+    "expect": [
+      "{\"t\":\"ping\",\"n\":7}",
+      "{\"t\":\"pong\",\"n\":7}"
+    ]
+  },
+  "max_length_frame": {
+    "header_hex": "0010000105",
+    "type": 5,
+    "payload_length": 1048576
+  },
+  "invalid": [
+    {
+      "name": "zero length",
+      "hex": "00000000",
+      "error": "invalid_length"
+    },
+    {
+      "name": "length over max",
+      "hex": "0010000201",
+      "error": "invalid_length"
+    },
+    {
+      "name": "length 0xffffffff",
+      "hex": "ffffffff01",
+      "error": "invalid_length"
+    },
+    {
+      "name": "truncated header",
+      "hex": "000000",
+      "error": "truncated"
+    },
+    {
+      "name": "truncated payload",
+      "hex": "00000013017b2274223a2270696e67222c226e223a",
+      "error": "truncated"
+    },
+    {
+      "name": "invalid utf-8 in json frame",
+      "hex": "00000018017b2274223a22636c6970222c2274657874223a22ff227d",
+      "error": "invalid_payload"
+    },
+    {
+      "name": "json frame not an object",
+      "hex": "00000006015b312c325d",
+      "error": "invalid_payload"
+    },
+    {
+      "name": "json frame not json",
+      "hex": "000000060168656c6c6f",
+      "error": "invalid_payload"
+    },
+    {
+      "name": "utf-8 BOM before object",
+      "hex": "0000001601efbbbf7b2274223a2270696e67222c226e223a317d",
+      "error": "invalid_payload"
+    },
+    {
+      "name": "utf-16le payload",
+      "hex": "00000025017b002200740022003a002200700069006e00670022002c0022006e0022003a0031007d00",
+      "error": "invalid_payload"
+    }
+  ]
+}

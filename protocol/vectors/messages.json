@@ -1,0 +1,356 @@
+{
+  "about": "Message decoding. 'valid': parsing 'json' gives a message equal to 'expect' (absent optional fields and null are the same). 'ignored': the receiver ignores the message.",
+  "valid": [
+    {
+      "name": "hello",
+      "json": "{\"t\": \"hello\", \"v\": 1, \"name\": \"Pixel\", \"platform\": \"android\"}",
+      "expect": {
+        "t": "hello",
+        "v": 1,
+        "name": "Pixel",
+        "platform": "android"
+      }
+    },
+    {
+      "name": "hello with unknown field",
+      "json": "{\"t\": \"hello\", \"v\": 1, \"name\": \"Mac\", \"platform\": \"macos\", \"future\": [1]}",
+      "expect": {
+        "t": "hello",
+        "v": 1,
+        "name": "Mac",
+        "platform": "macos"
+      }
+    },
+    {
+      "name": "ping",
+      "json": "{\"t\": \"ping\", \"n\": 0}",
+      "expect": {
+        "t": "ping",
+        "n": 0
+      }
+    },
+    {
+      "name": "pong",
+      "json": "{\"t\": \"pong\", \"n\": 4294967296}",
+      "expect": {
+        "t": "pong",
+        "n": 4294967296
+      }
+    },
+    {
+      "name": "ping int64 max",
+      "json": "{\"t\": \"ping\", \"n\": 9223372036854775807}",
+      "expect": {
+        "t": "ping",
+        "n": 9223372036854775807
+      }
+    },
+    {
+      "name": "ping int64 min",
+      "json": "{\"t\": \"ping\", \"n\": -9223372036854775808}",
+      "expect": {
+        "t": "ping",
+        "n": -9223372036854775808
+      }
+    },
+    {
+      "name": "clip with valid surrogate pair escape",
+      "json": "{\"t\":\"clip\",\"text\":\"\\ud83d\\ude42\"}",
+      "expect": {
+        "t": "clip",
+        "text": "🙂"
+      }
+    },
+    {
+      "name": "error with msg",
+      "json": "{\"t\": \"error\", \"code\": \"version\", \"msg\": \"need v1\"}",
+      "expect": {
+        "t": "error",
+        "code": "version",
+        "msg": "need v1"
+      }
+    },
+    {
+      "name": "error without msg",
+      "json": "{\"t\": \"error\", \"code\": \"version\"}",
+      "expect": {
+        "t": "error",
+        "code": "version"
+      }
+    },
+    {
+      "name": "pair.request",
+      "json": "{\"t\": \"pair.request\", \"token\": \"AAECAwQFBgcICQoLDA0ODw\", \"name\": \"Pixel\", \"platform\": \"android\"}",
+      "expect": {
+        "t": "pair.request",
+        "token": "AAECAwQFBgcICQoLDA0ODw",
+        "name": "Pixel",
+        "platform": "android"
+      }
+    },
+    {
+      "name": "pair.ok",
+      "json": "{\"t\": \"pair.ok\", \"name\": \"Mac\"}",
+      "expect": {
+        "t": "pair.ok",
+        "name": "Mac"
+      }
+    },
+    {
+      "name": "pair.fail",
+      "json": "{\"t\": \"pair.fail\", \"reason\": \"token\"}",
+      "expect": {
+        "t": "pair.fail",
+        "reason": "token"
+      }
+    },
+    {
+      "name": "pair.fail null reason",
+      "json": "{\"t\": \"pair.fail\", \"reason\": null}",
+      "expect": {
+        "t": "pair.fail"
+      }
+    },
+    {
+      "name": "battery",
+      "json": "{\"t\": \"battery\", \"level\": 0, \"charging\": false}",
+      "expect": {
+        "t": "battery",
+        "level": 0,
+        "charging": false
+      }
+    },
+    {
+      "name": "battery full",
+      "json": "{\"t\": \"battery\", \"level\": 100, \"charging\": true}",
+      "expect": {
+        "t": "battery",
+        "level": 100,
+        "charging": true
+      }
+    },
+    {
+      "name": "ring on",
+      "json": "{\"t\": \"ring\", \"on\": true}",
+      "expect": {
+        "t": "ring",
+        "on": true
+      }
+    },
+    {
+      "name": "clip unicode",
+      "json": "{\"t\": \"clip\", \"text\": \"Merhaba dünya\\n🙂\"}",
+      "expect": {
+        "t": "clip",
+        "text": "Merhaba dünya\n🙂"
+      }
+    },
+    {
+      "name": "clip empty",
+      "json": "{\"t\": \"clip\", \"text\": \"\"}",
+      "expect": {
+        "t": "clip",
+        "text": ""
+      }
+    },
+    {
+      "name": "url",
+      "json": "{\"t\": \"url\", \"url\": \"https://example.com/a?b=c\"}",
+      "expect": {
+        "t": "url",
+        "url": "https://example.com/a?b=c"
+      }
+    },
+    {
+      "name": "notif full",
+      "json": "{\"t\": \"notif\", \"key\": \"0|com.whatsapp|1|null|10123\", \"pkg\": \"com.whatsapp\", \"app\": \"WhatsApp\", \"title\": \"Ali\", \"text\": \"Selam\", \"time\": 1764331200000}",
+      "expect": {
+        "t": "notif",
+        "key": "0|com.whatsapp|1|null|10123",
+        "pkg": "com.whatsapp",
+        "app": "WhatsApp",
+        "title": "Ali",
+        "text": "Selam",
+        "time": 1764331200000
+      }
+    },
+    {
+      "name": "notif minimal",
+      "json": "{\"t\": \"notif\", \"key\": \"k\", \"pkg\": \"p\", \"app\": \"A\", \"time\": 0}",
+      "expect": {
+        "t": "notif",
+        "key": "k",
+        "pkg": "p",
+        "app": "A",
+        "time": 0
+      }
+    },
+    {
+      "name": "notif.gone",
+      "json": "{\"t\": \"notif.gone\", \"key\": \"k\"}",
+      "expect": {
+        "t": "notif.gone",
+        "key": "k"
+      }
+    },
+    {
+      "name": "notif.dismiss",
+      "json": "{\"t\": \"notif.dismiss\", \"key\": \"k\"}",
+      "expect": {
+        "t": "notif.dismiss",
+        "key": "k"
+      }
+    },
+    {
+      "name": "file.offer",
+      "json": "{\"t\": \"file.offer\", \"id\": \"AAECAwQFBgcICQoLDA0ODw\", \"name\": \"photo.jpg\", \"size\": 5000000000}",
+      "expect": {
+        "t": "file.offer",
+        "id": "AAECAwQFBgcICQoLDA0ODw",
+        "name": "photo.jpg",
+        "size": 5000000000
+      }
+    },
+    {
+      "name": "file.offer empty file",
+      "json": "{\"t\": \"file.offer\", \"id\": \"AAECAwQFBgcICQoLDA0ODw\", \"name\": \"a\", \"size\": 0}",
+      "expect": {
+        "t": "file.offer",
+        "id": "AAECAwQFBgcICQoLDA0ODw",
+        "name": "a",
+        "size": 0
+      }
+    },
+    {
+      "name": "file.result ok",
+      "json": "{\"t\": \"file.result\", \"id\": \"AAECAwQFBgcICQoLDA0ODw\", \"ok\": true}",
+      "expect": {
+        "t": "file.result",
+        "id": "AAECAwQFBgcICQoLDA0ODw",
+        "ok": true
+      }
+    },
+    {
+      "name": "file.result fail",
+      "json": "{\"t\": \"file.result\", \"id\": \"AAECAwQFBgcICQoLDA0ODw\", \"ok\": false, \"reason\": \"hash\"}",
+      "expect": {
+        "t": "file.result",
+        "id": "AAECAwQFBgcICQoLDA0ODw",
+        "ok": false,
+        "reason": "hash"
+      }
+    },
+    {
+      "name": "file.cancel",
+      "json": "{\"t\": \"file.cancel\", \"id\": \"AAECAwQFBgcICQoLDA0ODw\"}",
+      "expect": {
+        "t": "file.cancel",
+        "id": "AAECAwQFBgcICQoLDA0ODw"
+      }
+    },
+    {
+      "name": "file.open push",
+      "json": "{\"t\": \"file.open\", \"id\": \"AAECAwQFBgcICQoLDA0ODw\", \"dir\": \"push\"}",
+      "expect": {
+        "t": "file.open",
+        "id": "AAECAwQFBgcICQoLDA0ODw",
+        "dir": "push"
+      }
+    },
+    {
+      "name": "file.open pull",
+      "json": "{\"t\": \"file.open\", \"id\": \"AAECAwQFBgcICQoLDA0ODw\", \"dir\": \"pull\"}",
+      "expect": {
+        "t": "file.open",
+        "id": "AAECAwQFBgcICQoLDA0ODw",
+        "dir": "pull"
+      }
+    }
+  ],
+  "ignored": [
+    {
+      "name": "unknown type",
+      "json": "{\"t\": \"teleport\", \"where\": \"moon\"}"
+    },
+    {
+      "name": "missing t",
+      "json": "{\"v\": 1}"
+    },
+    {
+      "name": "t not a string",
+      "json": "{\"t\": 1}"
+    },
+    {
+      "name": "hello missing name",
+      "json": "{\"t\": \"hello\", \"v\": 1, \"platform\": \"macos\"}"
+    },
+    {
+      "name": "hello v as string",
+      "json": "{\"t\": \"hello\", \"v\": \"1\", \"name\": \"x\", \"platform\": \"macos\"}"
+    },
+    {
+      "name": "battery level over 100",
+      "json": "{\"t\": \"battery\", \"level\": 101, \"charging\": false}"
+    },
+    {
+      "name": "battery level negative",
+      "json": "{\"t\": \"battery\", \"level\": -1, \"charging\": false}"
+    },
+    {
+      "name": "battery charging as int",
+      "json": "{\"t\": \"battery\", \"level\": 50, \"charging\": 1}"
+    },
+    {
+      "name": "battery level fractional",
+      "json": "{\"t\":\"battery\",\"level\":50.5,\"charging\":false}"
+    },
+    {
+      "name": "clip text null",
+      "json": "{\"t\": \"clip\", \"text\": null}"
+    },
+    {
+      "name": "notif missing key",
+      "json": "{\"t\": \"notif\", \"pkg\": \"p\", \"app\": \"A\", \"time\": 0}"
+    },
+    {
+      "name": "notif title wrong type",
+      "json": "{\"t\": \"notif\", \"key\": \"k\", \"pkg\": \"p\", \"app\": \"A\", \"time\": 0, \"title\": 5}"
+    },
+    {
+      "name": "file.offer negative size",
+      "json": "{\"t\": \"file.offer\", \"id\": \"x\", \"name\": \"a\", \"size\": -1}"
+    },
+    {
+      "name": "file.open bad dir",
+      "json": "{\"t\": \"file.open\", \"id\": \"x\", \"dir\": \"sideways\"}"
+    },
+    {
+      "name": "ring on as string",
+      "json": "{\"t\": \"ring\", \"on\": \"true\"}"
+    },
+    {
+      "name": "ping above int64",
+      "json": "{\"t\":\"ping\",\"n\":9223372036854775808}"
+    },
+    {
+      "name": "ping far above int64",
+      "json": "{\"t\":\"ping\",\"n\":18446744073709551615}"
+    },
+    {
+      "name": "ping exponent",
+      "json": "{\"t\":\"ping\",\"n\":1e3}"
+    },
+    {
+      "name": "clip lone high surrogate",
+      "json": "{\"t\":\"clip\",\"text\":\"a\\ud800b\"}"
+    },
+    {
+      "name": "clip lone low surrogate",
+      "json": "{\"t\":\"clip\",\"text\":\"\\udc00\"}"
+    },
+    {
+      "name": "notif title lone surrogate",
+      "json": "{\"t\":\"notif\",\"key\":\"k\",\"pkg\":\"p\",\"app\":\"A\",\"time\":0,\"title\":\"\\ud800\"}"
+    }
+  ]
+}
