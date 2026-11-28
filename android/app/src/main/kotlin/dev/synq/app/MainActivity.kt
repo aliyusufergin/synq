@@ -182,7 +182,7 @@ class MainActivity : Activity() {
     companion object {
         /** Vendor battery managers that stop background apps despite the Android exemption. */
         private val VENDOR_STEPS = mapOf(
-            "realme" to "realme: in synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
+            "realme" to "realme: in synq's app settings open \"Battery usage\" and turn on \"Allow background activity\" (and \"Allow auto launch\" if your version has it).",
             "oppo" to "OPPO: in synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
             "oneplus" to "OnePlus: in synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
             "xiaomi" to "Xiaomi: in synq's app settings turn on \"Autostart\" and set \"Battery saver\" to \"No restrictions\".",
