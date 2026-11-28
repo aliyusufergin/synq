@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "synq"
-include(":protocol", ":app")
+include(":protocol", ":link", ":app")

@@ -32,5 +32,5 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":protocol"))
+    implementation(project(":link"))
 }

@@ -6,12 +6,19 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "SynqProtocol", targets: ["SynqProtocol"]),
+        .library(name: "SynqHost", targets: ["SynqHost"]),
+        .executable(name: "synq-testhost", targets: ["synq-testhost"]),
     ],
     targets: [
+        // Pure protocol: framing, messages, identity, pairing URI, file names.
         .target(name: "SynqProtocol"),
+        // The host role over Network.framework: TLS, pinning, pairing, control connections.
+        .target(name: "SynqHost", dependencies: ["SynqProtocol"]),
+        // A stdin/stdout-driven host for the Kotlin interop tests.
+        .executableTarget(name: "synq-testhost", dependencies: ["SynqHost", "SynqProtocol"]),
         .testTarget(
             name: "SynqProtocolTests",
-            dependencies: ["SynqProtocol"]
+            dependencies: ["SynqProtocol", "SynqHost"]
         ),
     ]
 )
