@@ -7,7 +7,10 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -22,6 +25,9 @@ class MainActivity : Activity() {
     private lateinit var scan: Button
     private lateinit var paste: Button
     private lateinit var unpair: Button
+    private lateinit var setup: TextView
+    private lateinit var battery: Button
+    private lateinit var appSettings: Button
     private val onState = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,11 +36,19 @@ class MainActivity : Activity() {
         scan = Button(this).apply { text = "Scan pairing code"; setOnClickListener { startActivityForResult(Intent(this@MainActivity, ScanActivity::class.java), SCAN) } }
         paste = Button(this).apply { text = "Paste pairing link"; setOnClickListener { pasteLink() } }
         unpair = Button(this).apply { text = "Unpair"; setOnClickListener { confirmUnpair() } }
+        setup = TextView(this).apply { textSize = 16f; setPadding(0, 48, 0, 16) }
+        battery = Button(this).apply { text = "Allow synq to run in the background"; setOnClickListener { requestBatteryExemption() } }
+        appSettings = Button(this).apply {
+            text = "Open synq's app settings"
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            }
+        }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 96, 48, 48)
             addView(TextView(context).apply { text = "synq"; textSize = 32f; setPadding(0, 0, 0, 24) })
-            for (v in listOf(status, scan, paste, unpair)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            for (v in listOf(status, scan, paste, unpair, setup, battery, appSettings)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         })
         requestPermissionsOnce()
         if (Store(this).host != null) SynqService.start(this)
@@ -74,6 +88,26 @@ class MainActivity : Activity() {
         paste.visibility = scan.visibility
         unpair.visibility = if (host == null) Button.GONE else Button.VISIBLE
         if (host != null) unpair.text = "Unpair ${host.name}"
+        renderSetup(host != null)
+    }
+
+    /** What the phone needs so the connection lasts with the screen off (route item 3). */
+    private fun renderSetup(paired: Boolean) {
+        val exempt = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        val vendor = VENDOR_STEPS[Build.MANUFACTURER.lowercase()]
+        setup.visibility = if (paired && (!exempt || vendor != null)) TextView.VISIBLE else TextView.GONE
+        battery.visibility = if (paired && !exempt) Button.VISIBLE else Button.GONE
+        appSettings.visibility = if (paired && vendor != null) Button.VISIBLE else Button.GONE
+        setup.text = buildString {
+            append("To stay connected with the screen off:\n")
+            append(if (exempt) "✓ Runs in the background\n" else "• Allow synq to run in the background (battery optimization)\n")
+            if (vendor != null) append("• ").append(vendor)
+        }
+    }
+
+    @android.annotation.SuppressLint("BatteryLife")  // synq's whole job is a persistent connection
+    private fun requestBatteryExemption() {
+        startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", packageName, null)))
     }
 
     private fun requestPermissionsOnce() {
@@ -146,6 +180,14 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** Vendor battery managers that stop background apps despite the Android exemption. */
+        private val VENDOR_STEPS = mapOf(
+            "realme" to "realme: in synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
+            "oppo" to "OPPO: in synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
+            "oneplus" to "OnePlus: in synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
+            "xiaomi" to "Xiaomi: in synq's app settings turn on \"Autostart\" and set \"Battery saver\" to \"No restrictions\".",
+            "samsung" to "Samsung: in synq's app settings open \"Battery\" and choose \"Unrestricted\".",
+        )
         private const val SCAN = 1
         private const val PERMISSIONS = 2
     }

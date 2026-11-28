@@ -94,6 +94,57 @@ class InteropTest {
         }
     }
 
+    @Test fun hostPingsASilentClientAndDropsItWithoutPong() {
+        host.close()
+        host = TestHost(System.getProperty("synq.testhost"), mapOf("SYNQ_KEEPALIVE" to "1"))
+        val (id, _) = pairNew()
+
+        // A client that answers pings (the Connector) stays connected through many rounds.
+        val events = LinkedBlockingQueue<Any>()
+        val connector = connector(id, events)
+        connector.start()
+        try {
+            assertEquals("connected:testhost", events.poll(10, TimeUnit.SECONDS))
+            assertNull(events.poll(4, TimeUnit.SECONDS))
+            assertTrue(connector.isConnected)
+        } finally {
+            connector.stop()
+        }
+
+        // A client that goes silent is pinged, then dropped.
+        rawConnect(id).use { c ->
+            c.send(Message.Hello(1, "phone", "android"))
+            assertIs<Message.Hello>(c.receive())
+            c.socket.soTimeout = 10_000
+            assertEquals(Message.Ping(1), c.receive())
+            val start = System.nanoTime()
+            assertFailsWith<IOException> { c.receive() }
+            assertTrue((System.nanoTime() - start) / 1e9 < 3, "dropped late")
+        }
+    }
+
+    @Test fun fallsBackToDiscoveredAddresses() {
+        val (id, _) = pairNew()
+        val events = LinkedBlockingQueue<Any>()
+        val stale = java.net.ServerSocket(0).use { InetSocketAddress("127.0.0.1", it.localPort) }  // nothing listens
+        var discovered: InetSocketAddress? = null
+        val connector = Connector(
+            id, host.fingerprint, { listOf(stale) }, { listOf(InetSocketAddress("127.0.0.1", host.port)) }, "phone",
+            object : Connector.Listener {
+                override fun onConnected(hostName: String, address: InetSocketAddress) { discovered = address; events.put("connected") }
+                override fun onMessage(message: Message) {}
+                override fun onDisconnected(reason: String) {}
+            },
+        )
+        connector.start()
+        try {
+            assertEquals("connected", events.poll(10, TimeUnit.SECONDS))
+            assertEquals(host.port, discovered!!.port)
+        } finally {
+            connector.stop()
+        }
+    }
+
     @Test fun reconnectsAfterTheHostDropsIt() {
         val (id, _) = pairNew()
         val events = LinkedBlockingQueue<Any>()
@@ -214,9 +265,9 @@ class InteropTest {
     private fun connector(id: LocalIdentity, events: LinkedBlockingQueue<Any>, pingIntervalMs: Long = 600_000,
                           pongTimeoutMs: Long = 30_000) =
         Connector(
-            id, host.fingerprint, { listOf(InetSocketAddress("127.0.0.1", host.port)) }, "phone",
-            object : Connector.Listener {
-                override fun onConnected(hostName: String) { events.put("connected:$hostName") }
+            id, host.fingerprint, { listOf(InetSocketAddress("127.0.0.1", host.port)) }, deviceName = "phone",
+            listener = object : Connector.Listener {
+                override fun onConnected(hostName: String, address: InetSocketAddress) { events.put("connected:$hostName") }
                 override fun onMessage(message: Message) { events.put(message) }
                 override fun onDisconnected(reason: String) { events.put("disconnected") }
             },
@@ -228,8 +279,9 @@ private fun JsonObject.str(k: String) = getValue(k).jsonPrimitive.content
 private fun JsonObject.bool(k: String) = getValue(k).jsonPrimitive.boolean
 
 /** Runs synq-testhost and reads its JSON event lines. */
-private class TestHost(path: String) : AutoCloseable {
-    private val process = ProcessBuilder(path).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+private class TestHost(path: String, env: Map<String, String> = emptyMap()) : AutoCloseable {
+    private val process = ProcessBuilder(path).redirectError(ProcessBuilder.Redirect.INHERIT)
+        .also { it.environment().putAll(env) }.start()
     private val stdin = process.outputStream.bufferedWriter()
     private val events = LinkedBlockingQueue<JsonObject>()
     val port: Int

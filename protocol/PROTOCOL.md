@@ -159,9 +159,14 @@ notification it currently mirrors. The host first forgets every notification it 
 from that client, so nothing removed during a disconnection stays visible. If the client is
 ringing it sends `ring` with `on` true; otherwise the host treats ringing as stopped.
 
-The client SHOULD send `ping` when the connection has been idle for 5 to 15 minutes and treat
-the session as dead if no `pong` arrives within 30 seconds. Either side may close at any time;
-the client reconnects.
+Keepalive: the host is usually on mains power and the client is usually a phone that sleeps,
+so the host drives liveness. The host SHOULD send `ping` when nothing has arrived on a control
+connection for 5 minutes, and close it if nothing arrives within 60 seconds after that. Any
+frame counts as a sign of life. A sleeping client answers without keeping itself awake: the
+incoming packet wakes it, and it replies `pong`. The client MAY also ping (for example when it
+wakes up and wants to know at once whether the session still works); it should then treat the
+session as dead if no `pong` arrives within 30 seconds. Either side may close at any time; the
+client reconnects.
 
 ### 7.2 Pairing
 

@@ -24,10 +24,14 @@ public final class Host: @unchecked Sendable {
     public static let alpn = "synq/1"
     static let pairingTimeout: TimeInterval = 10
     static let helloTimeout: TimeInterval = 10
-    /// A control connection silent this long is dead (the client pings every 5 to 15 minutes).
-    /// Without it a phone that vanished without closing (Wi-Fi off, out of range) would stay
-    /// "connected" until it came back.
-    static let controlIdleTimeout: TimeInterval = 25 * 60
+    /// The host pings a control connection that has been silent this long (PROTOCOL.md 7.1).
+    /// The Mac is on mains power and the phone answers from its kernel's wake on packet, so the
+    /// host drives liveness; without it a phone that vanished without closing (Wi-Fi off, out of
+    /// range) would stay "connected".
+    public static let keepaliveIdle: TimeInterval = 5 * 60
+    public static let pongTimeout: TimeInterval = 60
+    /// Overridable for tests.
+    public var keepalive: (idle: TimeInterval, pongTimeout: TimeInterval) = (Host.keepaliveIdle, Host.pongTimeout)
     static let maxPairingFailures = 3
 
     public let identity: DeviceIdentity
@@ -255,10 +259,10 @@ public final class Host: @unchecked Sendable {
                 old.close()
             }
             control[fp] = c
-            c.startTimer(Host.controlIdleTimeout)
+            c.startKeepalive(idle: keepalive.idle, pongTimeout: keepalive.pongTimeout)
             onEvent(.connected(fingerprint: fp, name: name, platform: platform))
         case .control:
-            c.startTimer(Host.controlIdleTimeout)  // any frame shows the client is alive
+            c.startKeepalive(idle: keepalive.idle, pongTimeout: keepalive.pongTimeout)  // any frame shows the client is alive
             guard let message, let fp = c.fingerprint else { return }
             switch message {
             case .ping(let n): c.send(try! Message.pong(n: n).frame())
@@ -306,6 +310,7 @@ final class Connection: @unchecked Sendable {
     unowned let host: Host
     var state = State.handshaking
     var fingerprint: String?
+    private var pingCount: Int64 = 0
     private var decoder = FrameDecoder()
     private var timer: DispatchWorkItem?
 
@@ -365,9 +370,23 @@ final class Connection: @unchecked Sendable {
         nw.send(content: frame.encoded(), completion: .contentProcessed { [weak self] _ in self?.close() })
     }
 
-    func startTimer(_ seconds: TimeInterval) {
+    /// After `idle` seconds without a frame, sends `ping`; closes if nothing arrives within `pongTimeout`.
+    func startKeepalive(idle: TimeInterval, pongTimeout: TimeInterval) {
+        startTimer(idle) { [weak self] in
+            guard let self else { return }
+            self.pingCount += 1
+            self.send(try! Message.ping(n: self.pingCount).frame())
+            self.startTimer(pongTimeout) { [weak self] in self?.close() }
+        }
+    }
+
+    /// Runs `action` (default: close) after `seconds` on the connection's queue, replacing any
+    /// pending timer.
+    func startTimer(_ seconds: TimeInterval, then action: (@Sendable () -> Void)? = nil) {
         cancelTimer()
-        let item = DispatchWorkItem { [weak self] in self?.close() }
+        let item = DispatchWorkItem { [weak self] in
+            if let action { action() } else { self?.close() }
+        }
         timer = item
         nw.queue?.asyncAfter(deadline: .now() + seconds, execute: item)
     }

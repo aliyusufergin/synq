@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import SynqHost
 import SynqProtocol
 
@@ -21,6 +22,8 @@ final class AppModel {
     private(set) var justPaired: String?
 
     private var host: SynqHost.Host?
+    /// Connection events only, never contents: `log show --predicate 'subsystem == "dev.synq.mac"'`.
+    private let log = Logger(subsystem: "dev.synq.mac", category: "link")
     let deviceName = Foundation.Host.current().localizedName ?? "Mac"
 
     func start() {
@@ -66,8 +69,12 @@ final class AppModel {
 
     private func handle(_ event: HostEvent) {
         switch event {
-        case .listening: status = .listening
-        case .failed(let msg): status = .failed(msg)
+        case .listening(let port):
+            log.notice("listening on \(port, privacy: .public)")
+            status = .listening
+        case .failed(let msg):
+            log.error("\(msg, privacy: .public)")
+            status = .failed(msg)
         case .pairingChanged:
             // Events arrive late; ask the host so a stale "closed" can't hide a fresh code.
             if host?.isPairingOpen != true { pairingURI = nil }
@@ -76,12 +83,15 @@ final class AppModel {
             Storage.pairedDevices = paired
             justPaired = name
         case .connected(let fp, let name, let platform):
+            log.notice("connected \(name, privacy: .public) \(fp.prefix(8), privacy: .public)")
             connected[fp] = Peer(name: name, platform: platform)
             if let old = paired[fp], old != name {  // the phone was renamed (never re-adds an unpaired one)
                 paired[fp] = name
                 Storage.pairedDevices = paired
             }
-        case .disconnected(let fp): connected[fp] = nil
+        case .disconnected(let fp):
+            log.notice("disconnected \(fp.prefix(8), privacy: .public)")
+            connected[fp] = nil
         case .message: break  // features arrive in later steps
         }
     }

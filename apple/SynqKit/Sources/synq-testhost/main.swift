@@ -32,6 +32,8 @@ let host = Host(identity: identity, name: "testhost", paired: [], port: 0, adver
     case .message(let fp, let m): emit(["ev": "message", "fp": fp, "msg": m.object])
     }
 }
+// SYNQ_KEEPALIVE=<seconds>: ping after that much silence and wait as long for the pong.
+if let k = ProcessInfo.processInfo.environment["SYNQ_KEEPALIVE"].flatMap(Double.init) { host.keepalive = (k, k) }
 host.start()
 
 while let line = readLine() {

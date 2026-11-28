@@ -10,14 +10,19 @@ import kotlin.concurrent.withLock
 
 /**
  * Keeps one control connection to the paired host alive (PROTOCOL.md section 7.1): connects,
- * exchanges hellos, answers and sends keepalive pings, and reconnects with backoff when the
- * connection drops.
+ * exchanges hellos, answers the host's keepalive pings (and pings itself after a long silence),
+ * and reconnects with backoff when the connection drops.
  */
 class Connector(
     private val identity: LocalIdentity,
     private val hostFingerprint: String,
     /** Called before every attempt, so the app can supply fresh addresses (stored, discovered, typed). */
     private val addresses: () -> List<InetSocketAddress>,
+    /**
+     * Called when none of [addresses] worked: look for hosts on the network (DNS-SD). Any
+     * address is fine to try, since TLS pins the host's key.
+     */
+    private val discover: () -> List<InetSocketAddress> = { emptyList() },
     private val deviceName: String,
     private val listener: Listener,
     private val pingIntervalMs: Long = 10 * 60_000L,
@@ -26,11 +31,16 @@ class Connector(
 ) {
     interface Listener {
         /** The session is up. Send the current state (battery, notifications, ring) from here. */
-        fun onConnected(hostName: String)
+        fun onConnected(hostName: String, address: InetSocketAddress)
         fun onMessage(message: Message)
         fun onDisconnected(reason: String)
         /** Diagnostics: failed attempts and why. No message contents. */
         fun onLog(line: String) {}
+        /**
+         * Something arrived. A sleeping phone is woken by the packet only briefly; the app can
+         * hold the CPU for a moment here so the answer (e.g. a pong) goes out.
+         */
+        fun onReceived() {}
     }
 
     private val lock = ReentrantLock()
@@ -94,15 +104,20 @@ class Connector(
     }
 
     private fun connect(): Channel? {
-        for (a in addresses()) {
-            if (!running) return null
-            try {
-                return Channel(Tls.connect(Tls.context(identity, hostFingerprint), a))
-            } catch (e: IOException) {
-                listener.onLog("connect $a: $e")
+        val tried = mutableSetOf<InetSocketAddress>()
+        fun attempt(list: List<InetSocketAddress>): Channel? {
+            for (a in list) {
+                if (!running) return null
+                if (!tried.add(a)) continue
+                try {
+                    return Channel(Tls.connect(Tls.context(identity, hostFingerprint), a))
+                } catch (e: IOException) {
+                    listener.onLog("connect $a: $e")
+                }
             }
+            return null
         }
-        return null
+        return attempt(addresses()) ?: if (running) attempt(discover()) else null
     }
 
     /** Runs one session. Returns true if the hellos were exchanged. */
@@ -121,7 +136,7 @@ class Connector(
             }
             channel = c
             established = true
-            listener.onConnected(hello.name)
+            listener.onConnected(hello.name, c.socket.remoteSocketAddress as InetSocketAddress)
             var pongDeadline = 0L  // nonzero while waiting for a pong
             var pingN = 0L
             while (running) {
@@ -129,7 +144,7 @@ class Connector(
                 if (wait <= 0) throw IOException("no pong")
                 c.socket.soTimeout = wait.toInt()
                 val m = try {
-                    c.receive()
+                    c.receive().also { listener.onReceived() }
                 } catch (e: SocketTimeoutException) {
                     if (pongDeadline != 0L) throw IOException("no pong")
                     c.send(Message.Ping(++pingN))

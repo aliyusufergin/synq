@@ -13,6 +13,9 @@ import android.net.Network
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.app.AlarmManager
 import android.util.Log
 import dev.synq.link.Connector
 import dev.synq.protocol.Message
@@ -47,13 +50,18 @@ class SynqService : Service(), Connector.Listener {
     @Volatile private var destroyed = false
     private var hostName = "Mac"
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { connector?.kick() }
+        override fun onAvailable(network: Network) {
+            EventLog.add("network available")
+            connector?.kick()
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        EventLog.init(this)
+        EventLog.add("service start")
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Connection", NotificationManager.IMPORTANCE_MIN).apply {
@@ -75,6 +83,15 @@ class SynqService : Service(), Connector.Listener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_RETRY) {
+            val c = connector
+            if (c != null && !c.isConnected) {
+                EventLog.add("retry alarm")
+                c.kick()
+                retryAlarm(true)  // one-shot: re-arm until a session is up
+            }
+            return START_STICKY
+        }
         val host = Store(this).host
         if (host == null || !foreground) {
             stopSelf()
@@ -95,6 +112,7 @@ class SynqService : Service(), Connector.Listener {
                 identity = identity,
                 hostFingerprint = host.fingerprint,
                 addresses = { Store(this).host?.let { h -> h.addresses.map { InetSocketAddress(it, h.port) } } ?: emptyList() },
+                discover = { Discovery.find(this).also { EventLog.add("discovered ${it.size} host(s)") } },
                 deviceName = Store.deviceName(this),
                 listener = this,
             ).also { it.start() }
@@ -104,6 +122,8 @@ class SynqService : Service(), Connector.Listener {
 
     override fun onDestroy() {
         destroyed = true
+        EventLog.add("service stop")
+        retryAlarm(false)
         if (foreground) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         connector?.stop()
         connector = null
@@ -113,22 +133,57 @@ class SynqService : Service(), Connector.Listener {
 
     // Connector.Listener (called on the connector thread)
 
-    override fun onConnected(hostName: String) {
+    override fun onConnected(hostName: String, address: InetSocketAddress) {
         this.hostName = hostName
+        EventLog.add("connected ${address.address?.hostAddress}")
+        rememberAddress(address)
+        retryAlarm(false)
         setState("Connected to $hostName", true)
+    }
+
+    /** Puts the address that worked first, so a Mac whose IP changed is found directly next time. */
+    private fun rememberAddress(address: InetSocketAddress) {
+        val ip = address.address?.hostAddress ?: return
+        val store = Store(this)
+        val h = store.host ?: return
+        if (h.fingerprint != connectedTo) return
+        val addrs = (listOf(ip) + h.addresses.filter { it != ip }).take(4)
+        if (addrs != h.addresses || address.port != h.port) store.host = h.copy(addresses = addrs, port = address.port)
     }
 
     override fun onMessage(message: Message) {
         Log.d(TAG, "message ${message::class.simpleName}")  // features arrive in later steps
     }
 
-    override fun onLog(line: String) {
-        Log.i(TAG, line)
-    }
+    override fun onLog(line: String) = EventLog.add(line)
 
     override fun onDisconnected(reason: String) {
-        Log.i(TAG, "disconnected: $reason")
+        EventLog.add("disconnected: $reason")
+        retryAlarm(true)
         setState("Connecting to $hostName…", false)
+    }
+
+    override fun onReceived() {
+        wakeLock.acquire(3_000)  // let the reply go out before the CPU sleeps again
+    }
+
+    private val wakeLock by lazy {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "synq:receive")
+            .apply { setReferenceCounted(false) }
+    }
+
+    /**
+     * While disconnected, the Connector's backoff timer does not run during deep sleep (its clock
+     * stops). An alarm that may fire in Doze retries every ~10 minutes instead.
+     */
+    private fun retryAlarm(on: Boolean) {
+        val am = getSystemService(AlarmManager::class.java)
+        val pi = PendingIntent.getService(
+            this, 1, Intent(this, SynqService::class.java).setAction(ACTION_RETRY),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        am.cancel(pi)
+        if (on) am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + RETRY_MS, pi)
     }
 
     private fun setState(text: String, connected: Boolean) = main.post {
@@ -151,6 +206,8 @@ class SynqService : Service(), Connector.Listener {
         private const val TAG = "synq"
         private const val CHANNEL = "link"
         private const val NOTIFICATION_ID = 1
+        private const val ACTION_RETRY = "dev.synq.app.RETRY"
+        private const val RETRY_MS = 10 * 60_000L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, SynqService::class.java))
