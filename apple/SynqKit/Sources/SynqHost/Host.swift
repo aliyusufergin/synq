@@ -24,6 +24,10 @@ public final class Host: @unchecked Sendable {
     public static let alpn = "synq/1"
     static let pairingTimeout: TimeInterval = 10
     static let helloTimeout: TimeInterval = 10
+    /// A control connection silent this long is dead (the client pings every 5 to 15 minutes).
+    /// Without it a phone that vanished without closing (Wi-Fi off, out of range) would stay
+    /// "connected" until it came back.
+    static let controlIdleTimeout: TimeInterval = 25 * 60
     static let maxPairingFailures = 3
 
     public let identity: DeviceIdentity
@@ -105,7 +109,16 @@ public final class Host: @unchecked Sendable {
             guard let self else { return }
             switch state {
             case .ready: self.onEvent(.listening(port: listener?.port?.rawValue ?? 0))
-            case .failed(let e): self.onEvent(.failed("listener: \(e)"))
+            case .failed(let e):
+                self.onEvent(.failed("listener: \(e)"))
+                // Port busy (e.g. a second copy quitting) or the network stack reset: retry.
+                let failed = listener
+                self.queue.asyncAfter(deadline: .now() + 5) { [weak failed] in
+                    guard let failed, self.listener === failed else { return }
+                    failed.cancel()
+                    self.listener = nil
+                    self.startOnQueue()
+                }
             default: break
             }
         }
@@ -130,6 +143,8 @@ public final class Host: @unchecked Sendable {
         }
     }
 
+    public var isPairingOpen: Bool { queue.sync { pairingToken != nil } }
+
     public func closePairing() {
         queue.async { self.closePairingOnQueue() }
     }
@@ -138,9 +153,8 @@ public final class Host: @unchecked Sendable {
     private func closePairingOnQueue() {
         guard pairingToken != nil else { return }
         pairingToken = nil
-        for c in connections.values where c.fingerprint.map({ !paired.contains($0) }) ?? true {
-            c.close()
-        }
+        // Connections still in the handshake are checked against the paired set in ready().
+        for c in connections.values where c.state == .pairing { c.close() }
         onEvent(.pairingChanged(open: false))
     }
 
@@ -241,8 +255,10 @@ public final class Host: @unchecked Sendable {
                 old.close()
             }
             control[fp] = c
+            c.startTimer(Host.controlIdleTimeout)
             onEvent(.connected(fingerprint: fp, name: name, platform: platform))
         case .control:
+            c.startTimer(Host.controlIdleTimeout)  // any frame shows the client is alive
             guard let message, let fp = c.fingerprint else { return }
             switch message {
             case .ping(let n): c.send(try! Message.pong(n: n).frame())

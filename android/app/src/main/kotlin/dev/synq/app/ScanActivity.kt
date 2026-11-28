@@ -117,6 +117,7 @@ class ScanActivity : Activity() {
 
         cm.openCamera(id, object : CameraDevice.StateCallback() {
             override fun onOpened(camera: CameraDevice) {
+                if (thread == null) return camera.close()  // paused while the camera was opening
                 device = camera
                 val st = texture.surfaceTexture ?: return
                 st.setDefaultBufferSize(size.width, size.height)

@@ -58,10 +58,16 @@ class Connector(
         channel?.close()
     }
 
-    /** Retry now instead of waiting out the backoff (for example, the network changed). */
-    fun kick() = lock.withLock {
-        kicked = true
-        wake.signalAll()
+    /**
+     * The network changed: drop the current connection (its socket belongs to the old network)
+     * and retry now instead of waiting out the backoff.
+     */
+    fun kick() {
+        lock.withLock {
+            kicked = true
+            wake.signalAll()
+        }
+        channel?.close()
     }
 
     /** Sends on the control connection. Returns false if there is none or it just broke. */
@@ -76,8 +82,10 @@ class Connector(
             val c = connect()
             if (c != null && !running) c.close()
             if (c != null && running) {
-                val ok = runSession(c)
-                if (ok) backoff = 1_000L
+                val started = System.currentTimeMillis()
+                // Reset the backoff only after a session that lasted, so a host that accepts and
+                // then drops at once is not retried every second.
+                if (runSession(c) && System.currentTimeMillis() - started > 30_000) backoff = 1_000L
             }
             if (!running) break
             sleep(backoff)
@@ -114,21 +122,23 @@ class Connector(
             channel = c
             established = true
             listener.onConnected(hello.name)
-            var pingSent = 0L  // nonzero while waiting for a pong
+            var pongDeadline = 0L  // nonzero while waiting for a pong
             var pingN = 0L
             while (running) {
-                c.socket.soTimeout = (if (pingSent != 0L) pongTimeoutMs else pingIntervalMs).toInt()
+                val wait = if (pongDeadline != 0L) pongDeadline - System.currentTimeMillis() else pingIntervalMs
+                if (wait <= 0) throw IOException("no pong")
+                c.socket.soTimeout = wait.toInt()
                 val m = try {
                     c.receive()
                 } catch (e: SocketTimeoutException) {
-                    if (pingSent != 0L) throw IOException("no pong")
+                    if (pongDeadline != 0L) throw IOException("no pong")
                     c.send(Message.Ping(++pingN))
-                    pingSent = System.currentTimeMillis()
+                    pongDeadline = System.currentTimeMillis() + pongTimeoutMs
                     continue
                 }
                 when (m) {
                     is Message.Ping -> c.send(Message.Pong(m.n))
-                    is Message.Pong -> if (m.n == pingN) pingSent = 0L
+                    is Message.Pong -> if (m.n == pingN) pongDeadline = 0L
                     is Message.Error -> throw IOException("host error: ${m.code}")
                     is Message.Hello -> {}
                     else -> listener.onMessage(m)
@@ -140,7 +150,7 @@ class Connector(
         } finally {
             channel = null
             c.close()
-            if (established) listener.onDisconnected(reason)
+            if (established && running) listener.onDisconnected(reason)  // nothing after stop()
         }
         return established
     }

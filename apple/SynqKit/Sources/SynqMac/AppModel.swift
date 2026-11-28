@@ -37,12 +37,22 @@ final class AppModel {
         }
     }
 
+    /// Pairing closes by itself after this long, even if the window is left open or minimized.
+    static let pairingLifetime: Duration = .seconds(180)
+    private var pairingExpiry: Task<Void, Never>?
+
     func openPairing() {
         justPaired = nil
         pairingURI = host?.openPairing(hosts: LocalAddresses.current())
+        pairingExpiry?.cancel()
+        pairingExpiry = Task { [weak self] in
+            try? await Task.sleep(for: Self.pairingLifetime)
+            if !Task.isCancelled { self?.closePairing() }
+        }
     }
 
     func closePairing() {
+        pairingExpiry?.cancel()
         pairingURI = nil
         host?.closePairing()
     }
@@ -58,14 +68,16 @@ final class AppModel {
         switch event {
         case .listening: status = .listening
         case .failed(let msg): status = .failed(msg)
-        case .pairingChanged(let open): if !open { pairingURI = nil }
+        case .pairingChanged:
+            // Events arrive late; ask the host so a stale "closed" can't hide a fresh code.
+            if host?.isPairingOpen != true { pairingURI = nil }
         case .paired(let fp, let name):
             paired[fp] = name
             Storage.pairedDevices = paired
             justPaired = name
         case .connected(let fp, let name, let platform):
             connected[fp] = Peer(name: name, platform: platform)
-            if paired[fp] != name {  // the phone was renamed
+            if let old = paired[fp], old != name {  // the phone was renamed (never re-adds an unpaired one)
                 paired[fp] = name
                 Storage.pairedDevices = paired
             }

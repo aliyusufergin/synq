@@ -42,6 +42,9 @@ object LinkState {
 class SynqService : Service(), Connector.Listener {
     private val main = Handler(Looper.getMainLooper())
     private var connector: Connector? = null
+    private var connectedTo: String? = null  // host fingerprint the connector pins
+    private var foreground = false
+    @Volatile private var destroyed = false
     private var hostName = "Mac"
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) { connector?.kick() }
@@ -58,21 +61,38 @@ class SynqService : Service(), Connector.Listener {
                 setShowBadge(false)
             },
         )
-        startForeground(NOTIFICATION_ID, notification("Connecting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        try {
+            startForeground(NOTIFICATION_ID, notification("Connecting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (e: Exception) {
+            // E.g. ForegroundServiceStartNotAllowedException when the system restarts the
+            // service in the background. Opening the app starts it again.
+            Log.w(TAG, "cannot start in the foreground: $e")
+            stopSelf()
+            return
+        }
+        foreground = true
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val host = Store(this).host
-        if (host == null) {
+        if (host == null || !foreground) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (connector == null) {
+        if (host.fingerprint != connectedTo) {  // first start, or paired with another Mac
+            connector?.stop()
+            val identity = try { DeviceKey.load() } catch (e: Exception) {
+                Log.e(TAG, "device key unavailable: $e")
+                setState("Can't load this phone's key: ${e.message}", false)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            connectedTo = host.fingerprint
             hostName = host.name
             setState("Connecting to ${host.name}…", false)
             connector = Connector(
-                identity = DeviceKey.load(),
+                identity = identity,
                 hostFingerprint = host.fingerprint,
                 addresses = { Store(this).host?.let { h -> h.addresses.map { InetSocketAddress(it, h.port) } } ?: emptyList() },
                 deviceName = Store.deviceName(this),
@@ -83,7 +103,8 @@ class SynqService : Service(), Connector.Listener {
     }
 
     override fun onDestroy() {
-        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
+        destroyed = true
+        if (foreground) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         connector?.stop()
         connector = null
         main.post { LinkState.set(if (Store(this).host == null) "Not paired" else "Stopped", false) }
@@ -111,6 +132,7 @@ class SynqService : Service(), Connector.Listener {
     }
 
     private fun setState(text: String, connected: Boolean) = main.post {
+        if (destroyed) return@post
         LinkState.set(text, connected)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
     }

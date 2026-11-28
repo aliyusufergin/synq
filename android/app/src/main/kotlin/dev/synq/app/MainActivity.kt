@@ -46,10 +46,15 @@ class MainActivity : Activity() {
         handlePairExtra(intent)
     }
 
-    /** `adb shell am start -n dev.synq.app/.MainActivity --es pair '<uri>'` (still asks the user). */
+    /**
+     * `adb shell am start -n dev.synq.app/.MainActivity --es pair '<uri>'`, for testing. Still
+     * asks the user, and only while no Mac is paired: another app must not be able to offer a
+     * replacement pairing.
+     */
     private fun handlePairExtra(intent: Intent?) {
-        intent?.getStringExtra("pair")?.let { confirmPair(it) }
-        intent?.removeExtra("pair")
+        val text = intent?.getStringExtra("pair") ?: return
+        intent.removeExtra("pair")
+        if (Store(this).host == null) confirmPair(text)
     }
 
     override fun onStart() {
@@ -98,7 +103,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Pair with ${uri.name ?: "this Mac"}?")
-            .setMessage("Address: ${uri.hosts.joinToString()}\nKey: ${uri.fingerprint.take(8)}…")
+            .setMessage("Address: ${uri.hosts.joinToString()}\nKey: ${uri.fingerprint}")
             .setPositiveButton("Pair") { _, _ -> pair(uri) }
             .setNegativeButton("Cancel", null)
             .show()
