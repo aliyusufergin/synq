@@ -162,8 +162,9 @@ ringing it sends `ring` with `on` true; otherwise the host treats ringing as sto
 Keepalive: the host is usually on mains power and the client is usually a phone that sleeps,
 so the host drives liveness. The host SHOULD send `ping` when nothing has arrived on a control
 connection for 5 minutes, and close it if nothing arrives within 60 seconds after that. Any
-frame counts as a sign of life. A sleeping client answers without keeping itself awake: the
-incoming packet wakes it, and it replies `pong`. The client MAY also ping (for example when it
+frame counts as a sign of life. A sleeping client needs no timer of its own for this: the
+incoming packet wakes it, it replies `pong`, and it may sleep again at once. A client that has
+heard nothing for longer than 5 minutes plus the pong timeout may treat the session as dead. The client MAY also ping (for example when it
 wakes up and wants to know at once whether the session still works); it should then treat the
 session as dead if no `pong` arrives within 30 seconds. Either side may close at any time; the
 client reconnects.

@@ -51,6 +51,13 @@ object DeviceKey {
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("synq", Context.MODE_PRIVATE)
 
+    /** Read-modify-write of the paired host, atomic with every other write. */
+    fun updateHost(transform: (Pairing.Host?) -> Pairing.Host?) = synchronized(LOCK) {
+        val old = host
+        val new = transform(old)
+        if (new != old) host = new
+    }
+
     var host: Pairing.Host?
         get() {
             val fp = prefs.getString("host.fp", null) ?: return null
@@ -61,7 +68,7 @@ class Store(context: Context) {
                 port = prefs.getInt("host.port", 47474),
             )
         }
-        set(h) {
+        set(h) = synchronized(LOCK) {
             prefs.edit().apply {
                 if (h == null) {
                     remove("host.fp"); remove("host.name"); remove("host.addresses"); remove("host.port")
@@ -75,6 +82,8 @@ class Store(context: Context) {
         }
 
     companion object {
+        private val LOCK = Any()
+
         fun deviceName(context: Context): String =
             Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
                 ?: android.os.Build.MODEL

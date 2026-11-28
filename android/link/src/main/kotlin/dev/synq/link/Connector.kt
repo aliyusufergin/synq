@@ -27,7 +27,8 @@ class Connector(
     private val listener: Listener,
     private val pingIntervalMs: Long = 10 * 60_000L,
     private val pongTimeoutMs: Long = 30_000L,
-    private val maxBackoffMs: Long = 60_000L,
+    /** While the phone is awake; in deep sleep the app's watchdog alarm drives retries. */
+    private val maxBackoffMs: Long = 120_000L,
 ) {
     interface Listener {
         /** The session is up. Send the current state (battery, notifications, ring) from here. */
@@ -65,7 +66,7 @@ class Connector(
             running = false
             wake.signalAll()
         }
-        channel?.close()
+        closeAsync()
     }
 
     /**
@@ -77,10 +78,19 @@ class Connector(
             kicked = true
             wake.signalAll()
         }
-        channel?.close()
+        closeAsync()
     }
 
-    /** Sends on the control connection. Returns false if there is none or it just broke. */
+    /**
+     * Closing a TLS socket writes close_notify, which is network I/O; callers may be on Android's
+     * main thread, where that throws. The reader thread then sees the socket closed.
+     */
+    private fun closeAsync() {
+        val c = channel ?: return
+        thread(name = "synq-close", isDaemon = true) { c.close() }
+    }
+
+    /** Sends on the control connection. Must not be called on Android's main thread. Returns false if there is none or it just broke. */
     fun send(message: Message): Boolean {
         val c = channel ?: return false
         return try { c.send(message); true } catch (e: IOException) { c.close(); false }
@@ -110,7 +120,7 @@ class Connector(
                 if (!running) return null
                 if (!tried.add(a)) continue
                 try {
-                    return Channel(Tls.connect(Tls.context(identity, hostFingerprint), a))
+                    return Channel(Tls.connect(Tls.context(identity, hostFingerprint), a, timeoutMs = 5_000))
                 } catch (e: IOException) {
                     listener.onLog("connect $a: $e")
                 }
@@ -140,7 +150,7 @@ class Connector(
             var pongDeadline = 0L  // nonzero while waiting for a pong
             var pingN = 0L
             while (running) {
-                val wait = if (pongDeadline != 0L) pongDeadline - System.currentTimeMillis() else pingIntervalMs
+                val wait = if (pongDeadline != 0L) pongDeadline - nowMs() else pingIntervalMs
                 if (wait <= 0) throw IOException("no pong")
                 c.socket.soTimeout = wait.toInt()
                 val m = try {
@@ -148,7 +158,7 @@ class Connector(
                 } catch (e: SocketTimeoutException) {
                     if (pongDeadline != 0L) throw IOException("no pong")
                     c.send(Message.Ping(++pingN))
-                    pongDeadline = System.currentTimeMillis() + pongTimeoutMs
+                    pongDeadline = nowMs() + pongTimeoutMs
                     continue
                 }
                 when (m) {
@@ -169,6 +179,8 @@ class Connector(
         }
         return established
     }
+
+    private fun nowMs() = System.nanoTime() / 1_000_000
 
     private fun sleep(ms: Long) = lock.withLock {
         val deadline = System.nanoTime() + ms * 1_000_000

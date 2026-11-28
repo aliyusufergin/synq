@@ -167,7 +167,7 @@ class MainActivity : Activity() {
             .setTitle("Unpair ${host.name}?")
             .setMessage("To connect again you will need to pair with a new code.")
             .setPositiveButton("Unpair") { _, _ ->
-                Store(this).host = null
+                Store(this).updateHost { null }
                 SynqService.stop(this)
                 LinkState.set("Not paired", false)
             }

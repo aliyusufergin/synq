@@ -17,6 +17,7 @@ import kotlin.concurrent.withLock
  */
 object Discovery {
     private const val TYPE = "_synq._tcp"
+    private const val MAX = 6
     private val executor = Executors.newSingleThreadExecutor()
 
     /** Blocks up to [timeoutMs] and returns the addresses found (empty on any failure). */
@@ -25,9 +26,12 @@ object Discovery {
         val lock = ReentrantLock()
         val changed = lock.newCondition()
         val found = mutableListOf<InetSocketAddress>()
+        val callbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
+        var failed = false
 
         fun add(addrs: List<InetSocketAddress>) = lock.withLock {
-            addrs.filter { it !in found }.let { found += it }
+            // Answers are unauthenticated; a few are enough and a flood must not stall connecting.
+            addrs.filter { it !in found }.take(MAX - found.size).let { found += it }
             changed.signalAll()
         }
 
@@ -42,7 +46,10 @@ object Discovery {
                     override fun onServiceLost() {}
                     override fun onServiceInfoCallbackUnregistered() {}
                 }
-                try { nsd.registerServiceInfoCallback(info, executor, cb) } catch (_: Exception) {}
+                try {
+                    nsd.registerServiceInfoCallback(info, executor, cb)
+                    lock.withLock { callbacks += cb }
+                } catch (_: Exception) {}
             } else {
                 @Suppress("DEPRECATION")
                 nsd.resolveService(info, object : NsdManager.ResolveListener {
@@ -60,7 +67,9 @@ object Discovery {
             override fun onServiceLost(info: NsdServiceInfo) {}
             override fun onDiscoveryStarted(serviceType: String) {}
             override fun onDiscoveryStopped(serviceType: String) {}
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { lock.withLock { changed.signalAll() } }
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                lock.withLock { failed = true; changed.signalAll() }
+            }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         }
         try {
@@ -72,7 +81,7 @@ object Discovery {
             lock.withLock {
                 // Wait for the first answer, then a little longer in case there are several hosts.
                 var deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-                while (true) {
+                while (!failed && found.size < MAX) {
                     val left = deadline - System.nanoTime()
                     if (left <= 0) break
                     val before = found.size
@@ -85,6 +94,11 @@ object Discovery {
             }
         } finally {
             try { nsd.stopServiceDiscovery(listener) } catch (_: Exception) {}
+            if (Build.VERSION.SDK_INT >= 34) {
+                for (cb in lock.withLock { callbacks.toList() }) {
+                    try { nsd.unregisterServiceInfoCallback(cb) } catch (_: Exception) {}
+                }
+            }
         }
     }
 }

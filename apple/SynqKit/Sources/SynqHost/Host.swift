@@ -30,7 +30,7 @@ public final class Host: @unchecked Sendable {
     /// range) would stay "connected".
     public static let keepaliveIdle: TimeInterval = 5 * 60
     public static let pongTimeout: TimeInterval = 60
-    /// Overridable for tests.
+    /// Overridable for tests. Set it before `start()`: connection queues read it unsynchronized.
     public var keepalive: (idle: TimeInterval, pongTimeout: TimeInterval) = (Host.keepaliveIdle, Host.pongTimeout)
     static let maxPairingFailures = 3
 
