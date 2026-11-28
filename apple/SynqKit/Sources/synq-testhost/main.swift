@@ -1,5 +1,6 @@
 // A host driven over stdin/stdout, used by the Kotlin interop tests (android/link).
 //
+// Usage: synq-testhost [address,...]   (addresses put in the pairing URI; default 127.0.0.1)
 // stdout: one JSON object per line, {"ev": ...}.
 // stdin commands, one per line:
 //   pair            open pairing mode; prints {"ev":"uri","uri":...}
@@ -17,6 +18,7 @@ func emit(_ obj: [String: Any]) {
     FileHandle.standardOutput.write(data + Data("\n".utf8))
 }
 
+let pairingHosts = CommandLine.arguments.count > 1 ? CommandLine.arguments[1].split(separator: ",").map(String.init) : ["127.0.0.1"]
 let identity = try DeviceIdentity.generate()
 let host = Host(identity: identity, name: "testhost", paired: [], port: 0, advertise: false) { event in
     switch event {
@@ -35,7 +37,7 @@ host.start()
 while let line = readLine() {
     let parts = line.split(separator: " ", maxSplits: 2).map(String.init)
     switch parts.first {
-    case "pair": emit(["ev": "uri", "uri": host.openPairing(hosts: ["127.0.0.1"]).string])
+    case "pair": emit(["ev": "uri", "uri": host.openPairing(hosts: pairingHosts).string])
     case "close": host.closePairing()
     case "unpair" where parts.count == 2: host.unpair(parts[1])
     case "drop" where parts.count == 2: host.disconnect(parts[1])

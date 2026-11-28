@@ -1,0 +1,24 @@
+#!/bin/sh
+# Builds the Mac menu bar app into apple/build/synq.app and signs it with an
+# "Apple Development" identity (a stable signature keeps macOS privacy permissions).
+#   SYNQ_SIGN_IDENTITY  override the signing identity (name or SHA-1)
+#   CONFIG              debug (default) or release
+set -eu
+cd "$(dirname "$0")/../apple"
+config="${CONFIG:-debug}"
+
+(cd SynqKit && swift build -c "$config" --product SynqMac 2>&1 | grep -E "error|warning: |Compiling|Build" || true)
+bin="$(cd SynqKit && swift build -c "$config" --show-bin-path)/SynqMac"
+[ -x "$bin" ] || { echo "build failed" >&2; exit 1; }
+
+identity="${SYNQ_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')}"
+[ -n "$identity" ] || { echo "No 'Apple Development' signing identity. Add your Apple ID in Xcode > Settings > Accounts." >&2; exit 1; }
+
+app=build/synq.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS"
+cp SynqMac/Info.plist "$app/Contents/Info.plist"
+cp "$bin" "$app/Contents/MacOS/synq"
+codesign --force --options runtime --timestamp=none --sign "$identity" "$app"
+codesign --verify --strict "$app"
+echo "Built $(pwd)/$app (signed: $identity)"

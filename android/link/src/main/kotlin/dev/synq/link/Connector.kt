@@ -29,6 +29,8 @@ class Connector(
         fun onConnected(hostName: String)
         fun onMessage(message: Message)
         fun onDisconnected(reason: String)
+        /** Diagnostics: failed attempts and why. No message contents. */
+        fun onLog(line: String) {}
     }
 
     private val lock = ReentrantLock()
@@ -40,19 +42,20 @@ class Connector(
 
     val isConnected: Boolean get() = channel != null
 
+    /** Starts the worker. A Connector runs once: after [stop], create a new one. */
     fun start() = lock.withLock {
-        if (running) return
+        check(worker == null) { "already started" }
         running = true
         worker = thread(name = "synq-connector", isDaemon = true) { loop() }
     }
 
+    /** Stops reconnecting and closes the connection. Does not wait for the worker thread. */
     fun stop() {
         lock.withLock {
             running = false
             wake.signalAll()
         }
         channel?.close()
-        worker?.join(5_000)
     }
 
     /** Retry now instead of waiting out the backoff (for example, the network changed). */
@@ -71,7 +74,8 @@ class Connector(
         var backoff = 1_000L
         while (running) {
             val c = connect()
-            if (c != null) {
+            if (c != null && !running) c.close()
+            if (c != null && running) {
                 val ok = runSession(c)
                 if (ok) backoff = 1_000L
             }
@@ -86,7 +90,8 @@ class Connector(
             if (!running) return null
             try {
                 return Channel(Tls.connect(Tls.context(identity, hostFingerprint), a))
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                listener.onLog("connect $a: $e")
             }
         }
         return null
@@ -131,6 +136,7 @@ class Connector(
             }
         } catch (e: IOException) {
             reason = e.message ?: e.javaClass.simpleName
+            if (!established) listener.onLog("session setup failed: $e")
         } finally {
             channel = null
             c.close()

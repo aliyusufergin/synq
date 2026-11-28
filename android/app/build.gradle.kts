@@ -33,4 +33,5 @@ kotlin {
 
 dependencies {
     implementation(project(":link"))
+    implementation("com.google.zxing:core:3.5.3")  // QR decoding only (pure Java)
 }

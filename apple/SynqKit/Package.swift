@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "SynqProtocol", targets: ["SynqProtocol"]),
         .library(name: "SynqHost", targets: ["SynqHost"]),
         .executable(name: "synq-testhost", targets: ["synq-testhost"]),
+        .executable(name: "SynqMac", targets: ["SynqMac"]),
     ],
     targets: [
         // Pure protocol: framing, messages, identity, pairing URI, file names.
@@ -16,6 +17,8 @@ let package = Package(
         .target(name: "SynqHost", dependencies: ["SynqProtocol"]),
         // A stdin/stdout-driven host for the Kotlin interop tests.
         .executableTarget(name: "synq-testhost", dependencies: ["SynqHost", "SynqProtocol"]),
+        // The menu bar app. scripts/build-mac.sh wraps it into synq.app and signs it.
+        .executableTarget(name: "SynqMac", dependencies: ["SynqHost", "SynqProtocol"]),
         .testTarget(
             name: "SynqProtocolTests",
             dependencies: ["SynqProtocol", "SynqHost"]

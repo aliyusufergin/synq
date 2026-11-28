@@ -1,0 +1,82 @@
+package dev.synq.app
+
+import android.content.Context
+import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import dev.synq.link.LocalIdentity
+import dev.synq.link.Pairing
+import dev.synq.link.SelfSignedCertificate
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.PublicKey
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+
+/** The phone's identity key lives in the Android Keystore and never leaves it. */
+object DeviceKey {
+    private const val ALIAS = "synq-identity"
+
+    @Volatile private var cached: LocalIdentity? = null
+
+    fun load(): LocalIdentity = cached ?: synchronized(this) { cached ?: create().also { cached = it } }
+
+    private fun create(): LocalIdentity {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val entry = ks.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
+        val (priv: PrivateKey, pub: PublicKey) = if (entry != null) {
+            entry.privateKey to entry.certificate.publicKey
+        } else {
+            val kpg = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+            kpg.initialize(
+                KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
+                    .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                    // NONE: the TLS stack hashes the handshake itself and asks the key to sign the digest.
+                    .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_NONE)
+                    .build(),
+            )
+            val kp = kpg.generateKeyPair()
+            kp.private to kp.public
+        }
+        // The certificate is rebuilt on every launch; the fingerprint covers only the key.
+        val cert = SelfSignedCertificate.create(pub) { tbs ->
+            Signature.getInstance("SHA256withECDSA").run { initSign(priv); update(tbs); sign() }
+        }
+        return LocalIdentity(priv, cert)
+    }
+}
+
+/** The paired Mac. v1 pairs with one host. */
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("synq", Context.MODE_PRIVATE)
+
+    var host: Pairing.Host?
+        get() {
+            val fp = prefs.getString("host.fp", null) ?: return null
+            return Pairing.Host(
+                fingerprint = fp,
+                name = prefs.getString("host.name", null) ?: "Mac",
+                addresses = prefs.getString("host.addresses", "")!!.split(",").filter { it.isNotEmpty() },
+                port = prefs.getInt("host.port", 47474),
+            )
+        }
+        set(h) {
+            prefs.edit().apply {
+                if (h == null) {
+                    remove("host.fp"); remove("host.name"); remove("host.addresses"); remove("host.port")
+                } else {
+                    putString("host.fp", h.fingerprint)
+                    putString("host.name", h.name)
+                    putString("host.addresses", h.addresses.joinToString(","))
+                    putInt("host.port", h.port)
+                }
+            }.commit()
+        }
+
+    companion object {
+        fun deviceName(context: Context): String =
+            Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
+                ?: android.os.Build.MODEL
+    }
+}
