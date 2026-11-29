@@ -8,8 +8,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -44,7 +48,7 @@ object LinkState {
  */
 class SynqService : Service(), Connector.Listener {
     private val main = Handler(Looper.getMainLooper())
-    private var connector: Connector? = null
+    @Volatile private var connector: Connector? = null  // read by network callbacks on their own thread
     @Volatile private var connectedTo: String? = null  // host fingerprint the connector pins
     @Volatile private var lastReceived = 0L  // SystemClock.elapsedRealtime(), counts deep sleep
     private var foreground = false
@@ -53,8 +57,28 @@ class SynqService : Service(), Connector.Listener {
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             EventLog.add("network available")
-            retryLock.acquire(30_000)  // keep the CPU up for the reconnect attempt
-            connector?.kick()
+            // Keep the CPU up for the reconnect attempt.
+            connector?.kick(hold = { retryLock.acquire(30_000) })
+        }
+    }
+    /**
+     * Networks the Mac could be on: any Wi-Fi, Ethernet or VPN (Tailscale), also when it is not
+     * the default (a LAN without internet). Tracked from the callbacks themselves, since
+     * `activeNetwork` can lag behind them.
+     */
+    private val usable = java.util.Collections.synchronizedSet(mutableSetOf<Network>())
+    private val usableCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            usable += network
+            val c = connector
+            if (c != null && !c.isConnected) c.kick(hold = { retryLock.acquire(30_000) })
+        }
+        override fun onLost(network: Network) { usable -= network }
+    }
+    /** The user is looking at the phone: reconnect now rather than at the next watchdog alarm. */
+    private val screenOn = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            connector?.let { checkHealth(it, rediscover = true) }
         }
     }
 
@@ -81,7 +105,20 @@ class SynqService : Service(), Connector.Listener {
             return
         }
         foreground = true
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
+        getSystemService(ConnectivityManager::class.java).run {
+            registerDefaultNetworkCallback(networkCallback)
+            registerNetworkCallback(
+                NetworkRequest.Builder()
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                    .build(),
+                usableCallback,
+            )
+        }
+        registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -114,6 +151,7 @@ class SynqService : Service(), Connector.Listener {
                 discover = { Discovery.find(this).also { EventLog.add("discovered ${it.size} host(s)") } },
                 deviceName = Store.deviceName(this),
                 listener = this,
+                networkUsable = ::networkUsable,
             ).also { it.start() }
         }
         return START_STICKY
@@ -123,7 +161,11 @@ class SynqService : Service(), Connector.Listener {
         destroyed = true
         EventLog.add("service stop")
         watchdog(false)
-        if (foreground) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
+        if (foreground) {
+            getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
+            getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(usableCallback)
+            unregisterReceiver(screenOn)
+        }
         connector?.stop()
         connector = null
         main.post { LinkState.set(if (Store(this).host == null) "Not paired" else "Stopped", false) }
@@ -162,6 +204,16 @@ class SynqService : Service(), Connector.Listener {
         setState("Connecting to $hostName…", false)
     }
 
+    override fun onWaiting() {
+        if (retryLock.isHeld) retryLock.release()
+    }
+
+    /**
+     * The Mac can only be reached over Wi-Fi or Ethernet, or through a VPN such as Tailscale.
+     * Without one there is nothing to try (e.g. realme cuts Wi-Fi at night, or mobile data only).
+     */
+    private fun networkUsable(): Boolean = usable.isNotEmpty()
+
     override fun onReceived() {
         lastReceived = SystemClock.elapsedRealtime()
         receiveLock.acquire(3_000)  // let the reply go out before the CPU sleeps again
@@ -177,16 +229,16 @@ class SynqService : Service(), Connector.Listener {
      * timeout advances (their clock stops), so without this a dead session (the Mac rebooted,
      * slept or changed IP) would look alive for hours, and a failed reconnect would not be retried.
      */
-    private fun checkHealth(c: Connector) {
+    private fun checkHealth(c: Connector, rediscover: Boolean = false) {
         val silent = SystemClock.elapsedRealtime() - lastReceived
+        val why = if (rediscover) "screen on" else "watchdog"
         when {
-            !c.isConnected -> EventLog.add("watchdog: retry")
+            !c.isConnected -> if (networkUsable()) EventLog.add("$why: retry") else return
             // The host pings after 5 min of silence (PROTOCOL.md 7.1); longer means it is gone.
-            silent > STALE_MS -> EventLog.add("watchdog: silent for ${silent / 1000} s, reconnecting")
+            silent > STALE_MS -> EventLog.add("$why: silent for ${silent / 1000} s, reconnecting")
             else -> return
         }
-        retryLock.acquire(30_000)
-        c.kick()
+        c.kick(rediscover, hold = { retryLock.acquire(30_000) })
     }
 
     /** An alarm every ~10 min that also fires in Doze, armed for as long as the service runs. */

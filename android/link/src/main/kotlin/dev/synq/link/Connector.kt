@@ -4,6 +4,7 @@ import dev.synq.protocol.Message
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
@@ -29,6 +30,11 @@ class Connector(
     private val pongTimeoutMs: Long = 30_000L,
     /** While the phone is awake; in deep sleep the app's watchdog alarm drives retries. */
     private val maxBackoffMs: Long = 120_000L,
+    /**
+     * Whether there is a network the host could be on. While false, no attempts are made at all;
+     * the app calls [kick] when a network appears.
+     */
+    private val networkUsable: () -> Boolean = { true },
 ) {
     interface Listener {
         /** The session is up. Send the current state (battery, notifications, ring) from here. */
@@ -42,6 +48,8 @@ class Connector(
          * hold the CPU for a moment here so the answer (e.g. a pong) goes out.
          */
         fun onReceived() {}
+        /** An attempt is over and the Connector is about to wait; the app can let the CPU sleep. */
+        fun onWaiting() {}
     }
 
     private val lock = ReentrantLock()
@@ -50,6 +58,8 @@ class Connector(
     @Volatile private var channel: Channel? = null
     private var worker: Thread? = null
     private var kicked = false
+    /** Run discovery on the next attempt if the stored addresses fail (start, network change, screen on). */
+    @Volatile private var rediscover = true
 
     val isConnected: Boolean get() = channel != null
 
@@ -71,10 +81,15 @@ class Connector(
 
     /**
      * The network changed: drop the current connection (its socket belongs to the old network)
-     * and retry now instead of waiting out the backoff.
+     * and retry now instead of waiting out the backoff. [rediscover] also allows a DNS-SD search
+     * if the stored addresses fail; periodic retries pass false, since with the screen off
+     * multicast is filtered and the search only costs time awake. [hold] runs under the
+     * Connector's lock before the kick is seen.
      */
-    fun kick() {
+    fun kick(rediscover: Boolean = true, hold: () -> Unit = {}) {
         lock.withLock {
+            hold()  // e.g. take a wakelock, ordered against onWaiting() so it cannot be released at once
+            if (rediscover) this.rediscover = true
             kicked = true
             wake.signalAll()
         }
@@ -98,36 +113,72 @@ class Connector(
 
     private fun loop() {
         var backoff = 1_000L
+        var offline = false
         while (running) {
+            if (!networkUsable()) {
+                if (!offline) listener.onLog("waiting for network")
+                offline = true
+                sleep(FOREVER)
+                backoff = 1_000L
+                continue
+            }
+            offline = false
             val c = connect()
             if (c != null && !running) c.close()
             if (c != null && running) {
                 val started = System.currentTimeMillis()
                 // Reset the backoff only after a session that lasted, so a host that accepts and
                 // then drops at once is not retried every second.
-                if (runSession(c) && System.currentTimeMillis() - started > 30_000) backoff = 1_000L
+                if (runSession(c)) {
+                    // The host may be back under a new address (reboot, new DHCP lease): allow one
+                    // search per outage.
+                    rediscover = true
+                    if (System.currentTimeMillis() - started > 30_000) backoff = 1_000L
+                }
             }
             if (!running) break
-            sleep(backoff)
-            backoff = minOf(backoff * 2, maxBackoffMs)
+            backoff = if (sleep(backoff)) 1_000L else minOf(backoff * 2, maxBackoffMs)
         }
     }
 
     private fun connect(): Channel? {
-        val tried = mutableSetOf<InetSocketAddress>()
-        fun attempt(list: List<InetSocketAddress>): Channel? {
-            for (a in list) {
-                if (!running) return null
-                if (!tried.add(a)) continue
-                try {
-                    return Channel(Tls.connect(Tls.context(identity, hostFingerprint), a, timeoutMs = 5_000))
-                } catch (e: IOException) {
-                    listener.onLog("connect $a: $e")
-                }
+        val stored = addresses().distinct()
+        race(stored)?.let { rediscover = false; return it }
+        if (!running || !rediscover) return null
+        rediscover = false
+        return race(discover().distinct() - stored.toSet())
+    }
+
+    /**
+     * Tries all [list] at once and returns the first that completes the handshake, so a dead
+     * address (an old IP, an unreachable IPv6 one) costs no extra time awake. Late winners are
+     * closed before any hello, so the host never sees them as a session.
+     */
+    private fun race(list: List<InetSocketAddress>): Channel? {
+        if (list.isEmpty() || !running) return null
+        val results = LinkedBlockingQueue<Result<Channel>>()
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        for (a in list) {
+            thread(name = "synq-dial", isDaemon = true) {
+                results.put(
+                    runCatching { Channel(Tls.connect(Tls.context(identity, hostFingerprint), a, timeoutMs = CONNECT_TIMEOUT_MS)) }
+                        .onFailure { e -> failures.add("connect $a: $e") },
+                )
             }
-            return null
         }
-        return attempt(addresses()) ?: if (running) attempt(discover()) else null
+        var left = list.size
+        while (left > 0) {
+            val r = results.take()
+            left--
+            val c = r.getOrNull() ?: continue
+            if (left > 0) {
+                val rest = left
+                thread(name = "synq-dial-drain", isDaemon = true) { repeat(rest) { results.take().getOrNull()?.close() } }
+            }
+            return c
+        }
+        failures.forEach(listener::onLog)  // only when all failed: a loser after a win is no news
+        return null
     }
 
     /** Runs one session. Returns true if the hellos were exchanged. */
@@ -182,13 +233,23 @@ class Connector(
 
     private fun nowMs() = System.nanoTime() / 1_000_000
 
-    private fun sleep(ms: Long) = lock.withLock {
-        val deadline = System.nanoTime() + ms * 1_000_000
-        while (running && !kicked) {
-            val left = deadline - System.nanoTime()
-            if (left <= 0) break
-            wake.awaitNanos(left)
+    /** Waits [ms] (or until [kick]/[stop]). Returns true if it was kicked. */
+    private fun sleep(ms: Long): Boolean {
+        return lock.withLock {
+            if (running && !kicked) listener.onWaiting()
+            val deadline = System.nanoTime() + ms * 1_000_000
+            while (running && !kicked) {
+                if (ms == FOREVER) { wake.await(); continue }
+                val left = deadline - System.nanoTime()
+                if (left <= 0) break
+                wake.awaitNanos(left)
+            }
+            kicked.also { kicked = false }
         }
-        kicked = false
+    }
+
+    private companion object {
+        const val FOREVER = -1L
+        const val CONNECT_TIMEOUT_MS = 5_000
     }
 }

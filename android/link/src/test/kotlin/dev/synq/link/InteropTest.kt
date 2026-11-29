@@ -145,6 +145,86 @@ class InteropTest {
         }
     }
 
+    @Test fun aSilentAddressDoesNotDelayTheGoodOne() {
+        val (id, _) = pairNew()
+        val events = LinkedBlockingQueue<Any>()
+        // Accepts TCP but never answers the TLS handshake: a sequential dialer would wait 5 s here.
+        java.net.ServerSocket(0).use { silent ->
+            val silentAddr = InetSocketAddress("127.0.0.1", silent.localPort)
+            val connector = Connector(
+                id, host.fingerprint, { listOf(silentAddr, InetSocketAddress("127.0.0.1", host.port)) }, deviceName = "phone",
+                listener = object : Connector.Listener {
+                    override fun onConnected(hostName: String, address: InetSocketAddress) { events.put("connected") }
+                    override fun onMessage(message: Message) {}
+                    override fun onDisconnected(reason: String) {}
+                },
+            )
+            val start = System.nanoTime()
+            connector.start()
+            try {
+                assertEquals("connected", events.poll(10, TimeUnit.SECONDS))
+                assertTrue((System.nanoTime() - start) / 1e9 < 2, "waited for the silent address")
+            } finally {
+                connector.stop()
+            }
+        }
+    }
+
+    @Test fun searchesAgainWhenTheHostVanishesFromItsAddress() {
+        val (id, _) = pairNew()
+        val events = LinkedBlockingQueue<Any>()
+        val real = InetSocketAddress("127.0.0.1", host.port)
+        val stale = java.net.ServerSocket(0).use { InetSocketAddress("127.0.0.1", it.localPort) }
+        val moved = java.util.concurrent.atomic.AtomicBoolean(false)  // after the first session the stored address no longer works
+        val connector = Connector(
+            id, host.fingerprint, { listOf(if (moved.get()) stale else real) }, { events.put("discover"); listOf(real) }, "phone",
+            object : Connector.Listener {
+                override fun onConnected(hostName: String, address: InetSocketAddress) { events.put("connected") }
+                override fun onMessage(message: Message) {}
+                override fun onDisconnected(reason: String) { events.put("disconnected") }
+            },
+            maxBackoffMs = 1_000,
+        )
+        connector.start()
+        try {
+            assertEquals("connected", events.poll(10, TimeUnit.SECONDS))
+            host.expect("connected") { it.str("fp") == id.fingerprint }
+            moved.set(true)
+            host.command("drop ${id.fingerprint}")
+            assertEquals("disconnected", events.poll(10, TimeUnit.SECONDS))
+            assertEquals("discover", events.poll(10, TimeUnit.SECONDS))
+            assertEquals("connected", events.poll(10, TimeUnit.SECONDS))
+        } finally {
+            connector.stop()
+        }
+    }
+
+    @Test fun noAttemptsWithoutAUsableNetwork() {
+        val (id, _) = pairNew()
+        val events = LinkedBlockingQueue<Any>()
+        val usable = java.util.concurrent.atomic.AtomicBoolean(false)
+        val connector = Connector(
+            id, host.fingerprint, { listOf(InetSocketAddress("127.0.0.1", host.port)) }, deviceName = "phone",
+            listener = object : Connector.Listener {
+                override fun onConnected(hostName: String, address: InetSocketAddress) { events.put("connected") }
+                override fun onMessage(message: Message) {}
+                override fun onDisconnected(reason: String) {}
+                override fun onLog(line: String) { events.put(line) }
+            },
+            networkUsable = { usable.get() },
+        )
+        connector.start()
+        try {
+            assertEquals("waiting for network", events.poll(5, TimeUnit.SECONDS))
+            assertNull(events.poll(1500, TimeUnit.MILLISECONDS), "tried without a network")
+            usable.set(true)
+            connector.kick()
+            assertEquals("connected", events.poll(10, TimeUnit.SECONDS))
+        } finally {
+            connector.stop()
+        }
+    }
+
     @Test fun reconnectsAfterTheHostDropsIt() {
         val (id, _) = pairNew()
         val events = LinkedBlockingQueue<Any>()
