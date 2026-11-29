@@ -61,8 +61,8 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 `scripts/make-dmg.sh` builds the release `.dmg` (Apple silicon and Intel) into `apple/build/`.
 
 synq appears in the Mac's menu bar as a phone icon. It turns on **Open at Login** the first time
-it runs (switch it off in its menu). The login item points at the app where it was first opened;
-move it to `/Applications` first if you like, then open it from there.
+it runs (switch it off in its menu). Opened straight from the `.dmg`, it asks you to move it to
+Applications first and doesn't add a login item.
 
 ## Pair
 
@@ -100,7 +100,7 @@ phone only answers.
 
 On the Mac, everything is in the menu bar menu:
 
-- **Ring** the phone (and **Stop Ringing**). The phone rings at full alarm volume for 30 s and
+- **Ring Phone** (and **Stop Ringing**). The phone rings at full alarm volume for 30 s and
   restores its volume afterwards; stop it from the notification on the phone too.
 - **Send File…**: several files are sent one after another.
 - **Send Clipboard**: sends what is on the Mac's clipboard (a link shows up as a notification
@@ -124,7 +124,8 @@ On the phone:
 synq never relays through anyone's server. To use it away from home, connect both devices to
 your own VPN, such as Tailscale, and on the phone open Settings → **Mac address over VPN** and
 enter the Mac's VPN IP (for Tailscale, its `100.x.y.z` address). If the VPN was on when you paired,
-the Mac's VPN address was already in the QR code.
+the Mac's VPN address was already in the QR code. The status card on the phone says whether the
+connection runs **On your local network** or **Via your VPN**.
 
 ## Known limits
 
