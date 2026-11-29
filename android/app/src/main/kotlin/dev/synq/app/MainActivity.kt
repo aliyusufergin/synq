@@ -282,7 +282,7 @@ class MainActivity : Activity() {
         val brand = Build.MANUFACTURER.lowercase()
         vendorUndo = ui.pill("Mark as not done", Ui.Kind.OUTLINE, small = true) { Store(this).vendorStepDone = false; render() }
         vendorPerm = Perm(
-            "${BRAND_NAMES[brand] ?: Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} battery settings",
+            "Stop ${BRAND_NAMES[brand] ?: Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} from closing synq",
             "Some phone makers stop background apps on their own, whatever Android's setting above says. " +
                 "synq can't see this setting, so mark it done once you've checked it.",
             VENDOR_STEPS[brand],

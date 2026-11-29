@@ -87,7 +87,7 @@ The synq screen on the phone lists what is still missing:
   try again.
 - **Run in the background** (battery optimization exemption), so the connection survives with
   the screen off.
-- **<Brand> battery settings**: some phone makers stop background apps on their own. synq
+- **Stop <brand> from closing synq**: some phone makers stop background apps on their own. synq
   can't read this setting, so the Setup item shows the steps (for realme, OPPO, OnePlus, Xiaomi
   and Samsung; for realme: synq's app settings → Battery usage → **Allow background activity**,
   and **Allow auto launch** if present), a link to [Don't Kill My App](https://dontkillmyapp.com)
