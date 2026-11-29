@@ -10,3 +10,7 @@ DerivedData/
 .swiftpm/
 .kotlin/
 .claude/settings.local.json
+
+# Local working notes, not published
+.work/
+CLAUDE.md
