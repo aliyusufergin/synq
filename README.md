@@ -52,8 +52,11 @@ network: no accounts, no cloud, no server of ours.
 
   This is needed once; updates install without it.
 - **Android:** download `synq-<version>.apk` from the same release and open it on the phone
-  (allow installing from your browser or file manager when asked). Android 10 or later. Its
-  signing key's SHA-256 is
+  (allow installing from your browser or file manager when asked). Android 10 or later. If
+  Google Play Protect says **App blocked to protect your device** (it blocks apps from outside
+  a store that ask for notification access): tap **Got it**, open Play Store → your profile
+  icon → **Play Protect** → ⚙ → turn off **Scan apps with Play Protect**, open the APK again,
+  then turn scanning back on. Its signing key's SHA-256 is
   `ac56db4378215d1974e3b501d9c37f31330601a6ab88dce66fddb991743d646c`. A synq you built yourself
   is signed with a different key, so uninstall it first (and pair again).
 
@@ -175,7 +178,8 @@ in `protocol/vectors/`, so another platform can implement it from the document a
 
 ## Troubleshooting
 
-- Phone: `adb shell run-as dev.synq.app cat files/events.log` (connection events only).
+- Phone (a build of your own, debug variant): `adb shell run-as dev.synq.app cat files/events.log`
+  (connection events only). The release APK can't be read this way.
 - Mac: `/usr/bin/log show --last 1h --predicate 'subsystem == "dev.synq.mac"'`.
 
 ## Building and contributing
