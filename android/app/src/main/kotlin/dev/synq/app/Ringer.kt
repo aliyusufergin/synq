@@ -27,7 +27,8 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
     private val audio = context.getSystemService(AudioManager::class.java)
     private var player: MediaPlayer? = null
     @Volatile private var active = false  // also read by the connector thread
-    private var savedVolume = -1
+    /** The alarm volume before ringing, kept on disk so a crash or kill can't leave it at max. */
+    private val prefs = context.getSharedPreferences("synq", Context.MODE_PRIVATE)
     private val timeout = Runnable { stop() }
 
     val ringing: Boolean get() = active
@@ -54,17 +55,23 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
             null
         }
         try {
-            savedVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+            if (!prefs.contains(SAVED_VOLUME)) {
+                prefs.edit().putInt(SAVED_VOLUME, audio.getStreamVolume(AudioManager.STREAM_ALARM)).commit()
+            }
             audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
         } catch (e: SecurityException) {
-            savedVolume = -1
+            Log.w(TAG, "cannot raise the alarm volume: $e")
         }
         p?.start()  // without a sound, vibration alone still counts as ringing
         player = p
-        vibrator().vibrate(
-            VibrationEffect.createWaveform(longArrayOf(0, 800, 400), 0),
-            android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM),
-        )
+        try {
+            vibrator().vibrate(
+                VibrationEffect.createWaveform(longArrayOf(0, 800, 400), 0),
+                android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM),
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot vibrate: $e")
+        }
         showNotification()
         main.postDelayed(timeout, DURATION_MS)
         EventLog.add("ring start")
@@ -80,14 +87,19 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
             p.release()
         }
         player = null
-        vibrator().cancel()
-        if (savedVolume >= 0) {
-            try { audio.setStreamVolume(AudioManager.STREAM_ALARM, savedVolume, 0) } catch (_: SecurityException) {}
-            savedVolume = -1
-        }
+        try { vibrator().cancel() } catch (_: Exception) {}
+        restoreVolume()
         context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         EventLog.add("ring stop")
         onChange(false)
+    }
+
+    /** Puts back the alarm volume saved by an earlier ring, if any. Called at stop and at service start. */
+    fun restoreVolume() {
+        val v = prefs.getInt(SAVED_VOLUME, -1)
+        if (v < 0) return
+        try { audio.setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } catch (_: SecurityException) {}
+        prefs.edit().remove(SAVED_VOLUME).commit()
     }
 
     private fun vibrator() = context.getSystemService(VibratorManager::class.java).defaultVibrator
@@ -124,5 +136,6 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
         private const val CHANNEL = "ring"
         private const val NOTIFICATION_ID = 2
         const val DURATION_MS = 30_000L
+        private const val SAVED_VOLUME = "ring.savedAlarmVolume"
     }
 }

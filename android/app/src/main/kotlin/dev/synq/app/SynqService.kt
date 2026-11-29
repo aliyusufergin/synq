@@ -151,6 +151,7 @@ class SynqService : Service(), Connector.Listener {
         }
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { battery = batteryOf(it) }
+        ringer.restoreVolume()  // a ring cut short by a crash or kill
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
