@@ -120,8 +120,9 @@ On the phone:
 - **Quick Settings tile "Send clipboard"**: add it with the pencil in Quick Settings; one tap
   puts the phone's clipboard on the Mac's.
 - **Send to Mac** in the text-selection menu (apps that use Android's standard selection menu).
-- **Hide text from the Mac from the keyboard's suggestions**: marks text from the Mac as
-  sensitive, so keyboards like Gboard don't suggest it or keep it in their history (Android 13+).
+- **Keep Mac text out of keyboard history** (Settings, Android 13+): marks text from the Mac as
+  private, so keyboards like Gboard don't suggest it or save it in their clipboard history.
+  Pasting works as usual.
 
 ### Away from home (VPN)
 
@@ -156,8 +157,8 @@ in `protocol/vectors/`, so another platform can implement it from the document a
   told apart from other text, so they are sent to the phone. Password managers' desktop apps that
   mark copies as concealed are skipped. Such a password stays on the phone's clipboard until
   something else is copied (clearing the Mac's clipboard is not mirrored, since it could wipe a
-  newer copy made on the phone). The phone setting **Hide text from the Mac from the keyboard's
-  suggestions** keeps keyboards from storing it.
+  newer copy made on the phone). The phone setting **Keep Mac text out of keyboard
+  history** keeps keyboards from storing it.
 - The phone's battery level may lag up to about 5 minutes while the phone is in deep sleep.
 - If the phone disappears without a word (out of range, switched off), the Mac may show it as
   connected for up to about 6 minutes; sends then report that they failed.

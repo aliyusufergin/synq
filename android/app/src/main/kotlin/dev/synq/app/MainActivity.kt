@@ -163,6 +163,15 @@ class MainActivity : Activity() {
         }
     }
 
+    /** A step with the setting names it quotes ("Battery usage") set in bold, without the quotes. */
+    private fun settingNames(step: String): CharSequence {
+        val out = SpannableStringBuilder()
+        step.split('"').forEachIndexed { i, part ->
+            if (i % 2 == 1) out.append(part, android.text.style.TypefaceSpan(ui.font(600)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) else out.append(part)
+        }
+        return out
+    }
+
     private fun numbered(n: String, text: CharSequence) = ui.row(12).apply {
         gravity = Gravity.TOP
         addView(ui.label(n, 12f, weight = 600).apply {
@@ -291,26 +300,44 @@ class MainActivity : Activity() {
             optional = true,
         ) { openAppNotificationSettings() }
         val brand = Build.MANUFACTURER.lowercase()
+        val brandName = BRAND_NAMES[brand] ?: Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+        val steps = VENDOR_STEPS[brand]
+        val openGuide = {
+            // Don't Kill My App keeps current steps per brand; unknown brands get its overview.
+            val page = if (steps != null) brand else ""
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com/$page"))) } catch (_: Exception) {}
+        }
         vendorUndo = ui.pill("Mark as not done", Ui.Kind.OUTLINE, small = true) { Store(this).vendorStepDone = false; render() }
+        vendorDone = ui.pill("Done", Ui.Kind.ACCENT, small = true) { Store(this).vendorStepDone = true; vendorPerm.toggle(); render() }
+        val wrap = { v: View -> LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { v.layoutParams = it } }
         vendorPerm = Perm(
-            "Stop ${BRAND_NAMES[brand] ?: Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} from closing synq",
-            "Some phone makers stop background apps on their own, whatever Android's setting above says. " +
-                "synq can't see this setting, so mark it done once you've checked it.",
-            VENDOR_STEPS[brand],
-            optional = brand !in VENDOR_STEPS,
+            "Stop $brandName from closing synq",
+            if (steps != null) "$brandName can close apps in the background even when Android lets them run. synq can't check this setting, so set it once and tap Done."
+            else "Some phone makers close background apps on their own. If synq disconnects while the screen is off, follow the guide for your phone.",
+            null,
+            optional = steps == null,
             action = "Show how",
             doneWord = "Done",
-            extra = ui.column(8).apply {
-                addView(ui.row(8).apply {
-                    addView(ui.pill("App settings", Ui.Kind.OUTLINE, small = true) { openAppSettings() })
-                    addView(ui.pill("Guide ↗", Ui.Kind.OUTLINE, small = true) {
-                        // Don't Kill My App keeps current steps per brand; unknown brands get its overview.
-                        val page = if (brand in VENDOR_STEPS) brand else ""
-                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com/$page"))) } catch (_: Exception) {}
+            extra = ui.column(12).apply {
+                if (steps != null) {
+                    addView(numbered("1", "Open synq's app settings."))
+                    addView(ui.pill("Open app settings", Ui.Kind.OUTLINE, small = true) { openAppSettings() }.also {
+                        it.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(38) }
+                    })
+                    steps.forEachIndexed { i, step -> addView(numbered("${i + 2}", settingNames(step))) }
+                } else {
+                    addView(ui.pill("Open app settings", Ui.Kind.OUTLINE, small = true) { openAppSettings() }.also { wrap(it) })
+                }
+                addView(ui.row(12).apply {
+                    addView(vendorDone)
+                    addView(vendorUndo)
+                    addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+                    addView(ui.label(SpannableStringBuilder().append(if (steps != null) "More help ↗" else "Guide for your phone ↗", UnderlineSpan(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE), 13f, ui.secondary).apply {
+                        minHeight = ui.dp(40)
+                        gravity = Gravity.CENTER_VERTICAL
+                        setOnClickListener { openGuide() }
                     })
                 })
-                vendorDone = ui.pill("Done", Ui.Kind.ACCENT, small = true) { Store(this@MainActivity).vendorStepDone = true; vendorPerm.toggle(); render() }
-                for (b in listOf(vendorDone, vendorUndo)) addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             },
         ) { vendorPerm.toggle() }
         setupCount = ui.label(size = 13f, color = ui.secondary)
@@ -429,8 +456,8 @@ class MainActivity : Activity() {
                     minimumHeight = ui.dp(52)
                     setPadding(0, ui.dp(10), 0, ui.dp(10))
                     addView(ui.column(2).apply {
-                        addView(ui.label("Hide Mac text from keyboard suggestions", 15f))
-                        addView(ui.label("Keyboards like Gboard won't suggest or keep text copied on the Mac.", 12f, ui.secondary))
+                        addView(ui.label("Keep Mac text out of keyboard history", 15f))
+                        addView(ui.label("Text copied on your Mac is marked as private, so keyboards like Gboard don't suggest it or save it in their clipboard history. Pasting works as usual.", 12f, ui.secondary))
                     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     addView(sw)
                     setOnClickListener { sw.toggle() }
@@ -727,11 +754,11 @@ class MainActivity : Activity() {
     companion object {
         /** Vendor battery managers that stop background apps despite the Android exemption. */
         private val VENDOR_STEPS = mapOf(
-            "realme" to "In synq's app settings open \"Battery usage\" and turn on \"Allow background activity\" (and \"Allow auto launch\" if your version has it).",
-            "oppo" to "In synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
-            "oneplus" to "In synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
-            "xiaomi" to "In synq's app settings turn on \"Autostart\" and set \"Battery saver\" to \"No restrictions\".",
-            "samsung" to "In synq's app settings open \"Battery\" and choose \"Unrestricted\".",
+            "realme" to listOf("Open \"Battery usage\".", "Turn on \"Allow background activity\".", "Turn on \"Allow auto launch\", if you see it."),
+            "oppo" to listOf("Open \"Battery usage\".", "Turn on \"Allow auto launch\".", "Turn on \"Allow background activity\"."),
+            "oneplus" to listOf("Open \"Battery usage\".", "Turn on \"Allow auto launch\".", "Turn on \"Allow background activity\"."),
+            "xiaomi" to listOf("Turn on \"Autostart\".", "Open \"Battery saver\" and choose \"No restrictions\"."),
+            "samsung" to listOf("Open \"Battery\".", "Choose \"Unrestricted\"."),
         )
         private val BRAND_NAMES = mapOf("realme" to "realme", "oppo" to "OPPO", "oneplus" to "OnePlus", "xiaomi" to "Xiaomi", "samsung" to "Samsung")
         private const val SCAN = 1
