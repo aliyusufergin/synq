@@ -1,0 +1,17 @@
+<p>synq is a small companion between your Android phone and your Mac. The two talk directly over your own network: no accounts, no cloud, no server in between.</p>
+
+<ul>
+<li><b>Files, links and text</b> both ways. Share anything to "synq: send to Mac"; files from the Mac land in Downloads, links arrive as a tappable notification.</li>
+<li><b>Clipboard.</b> Text you copy on the Mac is on the phone a second later. On the phone, one tap (Quick Settings tile or "Send to Mac" in the selection menu) sends it to the Mac.</li>
+<li><b>Phone notifications on the Mac</b>, in Notification Center. Close one on the Mac and it goes away on the phone too. Choose which apps show.</li>
+<li><b>Phone battery</b> in the Mac's menu bar.</li>
+<li><b>Ring the phone</b> from the Mac, even when it is on silent.</li>
+</ul>
+
+<p><b>Security.</b> Every connection is TLS 1.3 with authentication on both sides. Pairing exchanges the devices' key fingerprints through a QR code shown on the Mac; from then on each side accepts only that key. A device that is not paired cannot send, read or change anything. Nothing is logged about the contents of the clipboard, notifications or files. The phone never reads the clipboard in the background.</p>
+
+<p><b>Away from home</b>, connect both devices to your own VPN (for example Tailscale) and enter the Mac's VPN address.</p>
+
+<p><b>You also need the Mac app</b> (macOS 26 or later), a menu bar app built from the same repository; see the README for how to build it.</p>
+
+<p>Permissions: notification access (to mirror notifications), running in the background (to keep the connection with the screen off), camera (only to scan the pairing code).</p>

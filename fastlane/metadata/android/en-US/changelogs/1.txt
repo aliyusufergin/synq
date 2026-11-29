@@ -1,0 +1,1 @@
+First release: files, links and text both ways, clipboard, notification mirroring, battery and ring, QR pairing with pinned keys, VPN address.

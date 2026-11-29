@@ -21,6 +21,12 @@ android {
         }
     }
 
+    // F-Droid: no dependency metadata block (it is encrypted with a Google key, unreadable to others).
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21

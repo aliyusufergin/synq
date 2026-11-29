@@ -51,7 +51,8 @@ final class AppModel {
     private var host: SynqHost.Host?
     /// Connection events only, never contents: `log show --predicate 'subsystem == "dev.synq.mac"'`.
     private let log = Logger(subsystem: "dev.synq.mac", category: "link")
-    let deviceName = Foundation.Host.current().localizedName ?? "Mac"
+    /// SYNQ_NAME overrides the computer name (screenshots, tests): `open --env SYNQ_NAME=… synq.app`.
+    let deviceName = ProcessInfo.processInfo.environment["SYNQ_NAME"] ?? Foundation.Host.current().localizedName ?? "Mac"
 
     private let notificationDelegate = NotificationDelegate()
     let phoneNotifications = PhoneNotifications()
