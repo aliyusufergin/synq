@@ -44,9 +44,16 @@ struct MenuContent: View {
                     } else {
                         Button("Ring \(peer.name)") { model.ring(fp, true) }
                     }
+                    Button("Send File…") { pickFiles { model.sendFiles($0, to: fp) } }
+                    Button("Send Clipboard") { _ = model.sendClipboard(to: fp) }
                 }
                 if let problem = model.ringProblem { Text(problem) }
             }
+        }
+        if !model.files.isEmpty {
+            Divider()
+            ForEach(model.files) { t in FileRow(task: t, model: model) }
+            Button("Clear Finished") { model.clearFinished() }
         }
         Divider()
         Button("Pair a Phone…") {
@@ -62,6 +69,38 @@ struct MenuContent: View {
         }
         Divider()
         Button("Quit synq") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+}
+
+/// Opens a file picker in front of everything (a menu bar app has no window of its own).
+@MainActor func pickFiles(_ done: @escaping ([URL]) -> Void) {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = true
+    panel.canChooseDirectories = false
+    panel.prompt = "Send"
+    NSApp.activate()
+    panel.begin { response in
+        if response == .OK { done(panel.urls) }
+    }
+}
+
+struct FileRow: View {
+    let task: AppModel.FileTask
+    let model: AppModel
+
+    var body: some View {
+        let arrow = task.incoming ? "↓" : "↑"
+        switch task.state {
+        case .running(let bytes):
+            let pct = task.size > 0 ? Int(bytes * 100 / task.size) : 0
+            Button("\(arrow) \(task.name) — \(pct)% (Cancel)") { model.cancelFile(task.id) }
+        case .done(let url?):
+            Button("\(arrow) \(task.name) — Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        case .done(nil):
+            Text("\(arrow) \(task.name) — sent")
+        case .failed(let reason):
+            Text("\(arrow) \(task.name) — failed: \(reason)")
+        }
     }
 }
 

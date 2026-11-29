@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import Observation
+import UserNotifications
 import OSLog
 import SynqHost
 import SynqProtocol
@@ -34,13 +36,29 @@ final class AppModel {
     /// Shown in the menu when a ring request got no answer.
     private(set) var ringProblem: String?
 
+    struct FileTask: Identifiable, Equatable {
+        enum State: Equatable { case running(Int64), done(URL?), failed(String) }
+        let id: String
+        let name: String
+        let size: Int64
+        let incoming: Bool
+        var state: State
+    }
+    /// Transfers in progress and the last few finished ones, newest first.
+    private(set) var files: [FileTask] = []
+
     private var host: SynqHost.Host?
     /// Connection events only, never contents: `log show --predicate 'subsystem == "dev.synq.mac"'`.
     private let log = Logger(subsystem: "dev.synq.mac", category: "link")
     let deviceName = Foundation.Host.current().localizedName ?? "Mac"
 
+    private let notificationDelegate = NotificationDelegate()
+
     func start() {
         guard host == nil else { return }
+        let center = UNUserNotificationCenter.current()
+        center.delegate = notificationDelegate
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         do {
             let identity = try DeviceIdentity(privateKey: Storage.loadOrCreateKey())
             let host = SynqHost.Host(identity: identity, name: deviceName, paired: Set(paired.keys)) { [weak self] event in
@@ -105,6 +123,61 @@ final class AppModel {
     }
     private var ringAnswered = false
 
+    // MARK: - Files, links, text
+
+    func sendFiles(_ urls: [URL], to fingerprint: String) {
+        for url in urls {
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            if let id = host?.offerFile(url, to: fingerprint) {
+                track(FileTask(id: id, name: url.lastPathComponent, size: Int64(size), incoming: false, state: .running(0)))
+            } else {
+                track(FileTask(id: UUID().uuidString, name: url.lastPathComponent, size: Int64(size), incoming: false,
+                               state: .failed("not connected")))
+            }
+        }
+    }
+
+    /// Sends what is on the Mac's clipboard: a link as `url` (the phone shows it), else as text.
+    func sendClipboard(to fingerprint: String) -> Bool {
+        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let m: Message = Self.isWebLink(trimmed) ? .url(trimmed) : .clip(text: text)
+        return host?.send(m, to: fingerprint) ?? false
+    }
+
+    func cancelFile(_ id: String) { host?.cancelFile(id) }
+
+    func clearFinished() { files.removeAll { if case .running = $0.state { false } else { true } } }
+
+    static func isWebLink(_ s: String) -> Bool {
+        guard !s.contains(where: \.isWhitespace), let u = URL(string: s), let scheme = u.scheme?.lowercased() else { return false }
+        return (scheme == "http" || scheme == "https") && u.host?.isEmpty == false
+    }
+
+    private func track(_ task: FileTask) {
+        files.insert(task, at: 0)
+        // Keep running ones and the five most recent finished ones.
+        var finished = 0
+        files.removeAll { t in
+            if case .running = t.state { return false }
+            finished += 1
+            return finished > 5
+        }
+    }
+
+    private func update(_ id: String, _ state: FileTask.State) {
+        guard let i = files.firstIndex(where: { $0.id == id }) else { return }
+        files[i].state = state
+    }
+
+    private func notifyUser(_ title: String, _ body: String, reveal url: URL? = nil) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        if let url { content.userInfo = ["reveal": url.path] }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
     private func handle(_ event: HostEvent) {
         switch event {
         case .listening(let port):
@@ -136,7 +209,37 @@ final class AppModel {
             if on { ringAnswered = true; ringProblem = nil }
             connected[fp]?.ringing = on
         case .message: break  // features arrive in later steps
-        case .fileIncoming, .fileProgress, .fileReceived, .fileSent, .fileFailed: break  // wired up below
+        case .message(_, .url(let s)):
+            // Only web links (PROTOCOL.md 7.3); anything else could start an app or open a file.
+            if Self.isWebLink(s), let u = URL(string: s) { NSWorkspace.shared.open(u) }
+        case .message(_, .clip(let text)):
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        case .fileIncoming(_, let id, let name, let size):
+            track(FileTask(id: id, name: name, size: size, incoming: true, state: .running(0)))
+        case .fileProgress(let id, let bytes):
+            update(id, .running(bytes))
+        case .fileReceived(_, let id, let url):
+            update(id, .done(url))
+            notifyUser("Received \(url.lastPathComponent)", "Saved to Downloads", reveal: url)
+        case .fileSent(_, let id):
+            update(id, .done(nil))
+        case .fileFailed(_, let id, let reason):
+            update(id, .failed(reason))
+            if let t = files.first(where: { $0.id == id }) {
+                notifyUser("Couldn't \(t.incoming ? "receive" : "send") \(t.name)", reason)
+            }
         }
+    }
+}
+
+/// Shows banners even while synq is the active app, and reveals a received file when clicked.
+final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
+        -> UNNotificationPresentationOptions { [.banner, .list] }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let path = response.notification.request.content.userInfo["reveal"] as? String else { return }
+        await MainActor.run { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
     }
 }

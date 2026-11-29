@@ -84,6 +84,8 @@ class SynqService : Service(), Connector.Listener {
     }
 
     private val ringer by lazy { Ringer(this) { on -> sendAsync(Message.Ring(on)) } }
+    @Volatile private var identity: dev.synq.link.LocalIdentity? = null
+    private val transfers by lazy { Transfers(this, { identity }, { connectedTo }, { connector }) }
 
     @Volatile private var battery: Message.Battery? = null
     /** ACTION_BATTERY_CHANGED fires for voltage and temperature too; only level and charging go out. */
@@ -165,6 +167,12 @@ class SynqService : Service(), Connector.Listener {
             ringer.stop()
             return START_STICKY
         }
+        if (intent?.action == ACTION_SHARE) {
+            val clip = intent.clipData
+            if (clip != null) transfers.sendFiles((0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri })
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { transfers.sendText(it) }
+            // Then fall through: the connector is already running, or gets started below.
+        }
         val c = connector
         if (intent?.action == ACTION_WATCHDOG && c != null && host.fingerprint == connectedTo) {
             checkHealth(c)
@@ -179,6 +187,7 @@ class SynqService : Service(), Connector.Listener {
                 return START_NOT_STICKY
             }
             connectedTo = host.fingerprint
+            this.identity = identity
             hostName = host.name
             setState("Connecting to ${host.name}…", false)
             connector = Connector(
@@ -206,6 +215,7 @@ class SynqService : Service(), Connector.Listener {
             ringer.stop()
         }
         io.shutdown()
+        transfers.shutdown()
         connector?.stop()
         connector = null
         main.post { LinkState.set(if (Store(this).host == null) "Not paired" else "Stopped", false) }
@@ -240,7 +250,7 @@ class SynqService : Service(), Connector.Listener {
     override fun onMessage(message: Message) {
         when (message) {
             is Message.Ring -> main.post { if (message.on) ringer.start() else ringer.stop() }
-            else -> Log.d(TAG, "message ${message::class.simpleName}")  // features arrive in later steps
+            else -> if (!transfers.onMessage(message)) Log.d(TAG, "message ${message::class.simpleName}")  // features arrive in later steps
         }
     }
 
@@ -321,6 +331,7 @@ class SynqService : Service(), Connector.Listener {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_WATCHDOG = "dev.synq.app.WATCHDOG"
         const val ACTION_STOP_RING = "dev.synq.app.STOP_RING"
+        const val ACTION_SHARE = "dev.synq.app.SHARE"
         private const val WATCHDOG_MS = 10 * 60_000L
         private const val STALE_MS = 7 * 60_000L
 
