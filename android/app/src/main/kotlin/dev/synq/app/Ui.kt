@@ -104,22 +104,6 @@ class Ui(private val context: Context) {
         setLineSpacing(0f, 1.15f)
     }
 
-    /** Uppercase status chip: a dot and a word. */
-    inner class Chip {
-        val dot = View(context)
-        val word = label(size = 11f, weight = 600).apply { letterSpacing = 0.08f; isAllCaps = true }
-        val view = row(6).apply {
-            background = rounded(chip, 999)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            addView(dot, dp(7), dp(7))
-            addView(word)
-        }
-        fun set(text: String, dotColor: Int) {
-            word.text = text
-            dot.background = oval(dotColor)
-        }
-    }
-
     /** Pill buttons: filled orange, inverse (text-coloured), or outlined. */
     enum class Kind { ACCENT, INVERSE, OUTLINE, SOFT }
 

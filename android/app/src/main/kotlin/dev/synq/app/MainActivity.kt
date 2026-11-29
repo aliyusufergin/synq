@@ -45,8 +45,11 @@ class MainActivity : Activity() {
     private val rerender = Runnable { render() }
     private val onState = { render() }
 
-    private lateinit var chip: Ui.Chip
-    private lateinit var chipNote: TextView
+    /** Under the title: how the session runs ("On your local network · Encrypted") or "Retrying…". */
+    private lateinit var routeLine: View
+    private lateinit var routeIcon: android.widget.ImageView
+    private lateinit var routeText: TextView
+    private lateinit var lockPart: View
     private lateinit var dots: DotMatrix
     private lateinit var heroTitle: TextView
     private lateinit var pairSection: View
@@ -121,8 +124,19 @@ class MainActivity : Activity() {
     }
 
     private fun buildHero(): View {
-        chip = ui.Chip()
-        chipNote = ui.label(size = 12f, color = ui.secondary)
+        routeIcon = ui.icon(R.drawable.ic_route_lan, ui.secondary, 14)
+        routeText = ui.label(size = 13f, color = ui.secondary)
+        lockPart = ui.row(5).apply {
+            addView(View(context).apply { background = ui.oval(ui.faint) }, ui.dp(3), ui.dp(3))
+            addView(ui.icon(R.drawable.ic_lock, ui.secondary, 13), LinearLayout.LayoutParams(ui.dp(13), ui.dp(13)).apply { marginStart = ui.dp(5) })
+            addView(ui.label("Encrypted", 13f, ui.secondary))
+        }
+        routeLine = ui.row(5).apply {
+            gravity = Gravity.CENTER
+            addView(routeIcon)
+            addView(routeText)
+            addView(lockPart)
+        }
         dots = DotMatrix(this, ui)
         heroTitle = ui.label(size = 28f, weight = 600).apply {
             gravity = Gravity.CENTER
@@ -130,19 +144,16 @@ class MainActivity : Activity() {
             setLineSpacing(0f, 1.0f)
         }
         return ui.card(ui.hero, 28).apply {
-            setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(18))
-            addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(chip.view)
-                addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-                addView(chipNote)
-            })
+            setPadding(ui.dp(18), ui.dp(22), ui.dp(18), ui.dp(18))
             addView(dots, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = ui.dp(14)
                 bottomMargin = ui.dp(12)
             })
             addView(heroTitle, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(routeLine, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = ui.dp(10)
+            })
             pauseButton = ui.pill("Pause", Ui.Kind.SOFT, small = true) { SynqService.setPaused(this@MainActivity, true); render() }
             resumeButton = ui.pill("Resume", Ui.Kind.ACCENT, small = true) { SynqService.setPaused(this@MainActivity, false); render() }
             for (b in listOf(pauseButton, resumeButton)) addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -470,9 +481,15 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private fun hero(chipText: String, dotColor: Int, note: String, picture: DotMatrix.Picture, title: String, sub: String) {
-        chip.set(chipText, dotColor)
-        chipNote.text = note
+    private enum class Route { LAN, VPN, RETRYING }
+
+    private fun hero(picture: DotMatrix.Picture, title: String, sub: String, route: Route? = null) {
+        routeLine.visibility = if (route == null) View.GONE else View.VISIBLE
+        routeIcon.visibility = if (route == Route.RETRYING) View.GONE else View.VISIBLE
+        lockPart.visibility = routeIcon.visibility
+        if (route == Route.VPN) routeIcon.setImageResource(R.drawable.ic_route_vpn) else routeIcon.setImageResource(R.drawable.ic_route_lan)
+        routeText.text = when (route) { Route.LAN -> "On your local network"; Route.VPN -> "Via your VPN"; else -> "Retrying…" }
+        routeText.setTextColor(if (route == Route.RETRYING) ui.faint else ui.secondary)
         dots.show(picture)
         heroTitle.text = SpannableStringBuilder(title).append("\n")
             .append(sub, ForegroundColorSpan(ui.faint), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -486,12 +503,13 @@ class MainActivity : Activity() {
         val text = LinkState.text
         val paused = host != null && store.paused
         when {
-            paused -> hero("Paused", ui.faint, "", DotMatrix.Picture.OFF, "Paused", "Not connecting to ${host!!.name}")
-            host == null && pairingWith != null -> hero("Pairing", ui.accent, "", DotMatrix.Picture.APART, "Pairing…", "with $pairingWith")
-            host == null -> hero("Not paired", ui.faint, "", DotMatrix.Picture.APART, "Not paired", "Pair with your Mac")
-            connected -> hero(if (LinkState.address?.let { routedThroughVpn(this, it) } == true) "Via VPN" else "Local network", ui.accent, "encrypted", DotMatrix.Picture.ON, "Connected", "to ${host.name}")
-            text.startsWith("Connecting") || text == "Not paired" -> hero("Searching", ui.accent, "retrying", DotMatrix.Picture.OFF, "Connecting…", "to ${host.name}")
-            else -> hero("Offline", ui.faint, "", DotMatrix.Picture.OFF, "Not connected", text)
+            paused -> hero(DotMatrix.Picture.OFF, "Paused", "Not connecting to ${host!!.name}")
+            host == null && pairingWith != null -> hero(DotMatrix.Picture.APART, "Pairing…", "with $pairingWith")
+            host == null -> hero(DotMatrix.Picture.APART, "Not paired", "Pair with your Mac")
+            connected -> hero(DotMatrix.Picture.ON, "Connected", "to ${host.name}",
+                if (LinkState.address?.let { routedThroughVpn(this, it) } == true) Route.VPN else Route.LAN)
+            text.startsWith("Connecting") || text == "Not paired" -> hero(DotMatrix.Picture.OFF, "Connecting…", "to ${host.name}", Route.RETRYING)
+            else -> hero(DotMatrix.Picture.OFF, "Not connected", text)
         }
         val paired = host != null
         pairSection.visibility = if (!paired && pairingWith == null) View.VISIBLE else View.GONE
