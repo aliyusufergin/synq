@@ -1,0 +1,27 @@
+name: Phone maker steps are wrong
+description: The "Stop <brand> from closing synq" steps don't match your phone, or your brand is missing.
+labels: ["phone maker steps"]
+body:
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      description: Brand, model, Android version and the maker's system version.
+      placeholder: "vivo V30, Android 14, Funtouch OS 14"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: The settings on your phone
+      description: The menu path and setting names exactly as your phone shows them (screenshots help).
+    validations:
+      required: true
+  - type: dropdown
+    id: helped
+    attributes:
+      label: With these settings, does synq stay connected with the screen off?
+      options:
+        - "Yes"
+        - "No"
+        - Not tried yet

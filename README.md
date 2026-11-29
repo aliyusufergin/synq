@@ -92,10 +92,12 @@ The synq screen on the phone lists what is still missing:
 - **Run in the background** (battery optimization exemption), so the connection survives with
   the screen off.
 - **Stop <brand> from closing synq**: some phone makers stop background apps on their own. synq
-  can't read this setting, so the Setup item shows the steps (for realme, OPPO, OnePlus, Xiaomi
-  and Samsung; for realme: synq's app settings → Battery usage → **Allow background activity**,
-  and **Allow auto launch** if present), a link to [Don't Kill My App](https://dontkillmyapp.com)
-  for your brand, and **Done** to mark it once you've checked. On other brands it is optional.
+  can't read this setting, so the Setup item shows the steps (for realme, OPPO, OnePlus, Xiaomi,
+  Samsung, vivo, Huawei and HONOR; for realme: synq's app settings → Battery usage → **Allow
+  background activity**, and **Allow auto launch** if present), a link to
+  [Don't Kill My App](https://dontkillmyapp.com) for your brand, and **Done** to mark it once
+  you've checked. On other brands it is optional. The steps follow Don't Kill My App; menus
+  change between versions, so if yours differ, tell us in an issue.
 
 synq keeps one connection open with very little traffic: the Mac checks it every 5 minutes, the
 phone only answers.
@@ -159,6 +161,8 @@ in `protocol/vectors/`, so another platform can implement it from the document a
   something else is copied (clearing the Mac's clipboard is not mirrored, since it could wipe a
   newer copy made on the phone). The phone setting **Keep Mac text out of keyboard
   history** keeps keyboards from storing it.
+- Battery-saving modes you switch on yourself (power saving, super power saving, "smart"
+  performance modes) can stop synq in the background until they're off again.
 - The phone's battery level may lag up to about 5 minutes while the phone is in deep sleep.
 - If the phone disappears without a word (out of range, switched off), the Mac may show it as
   connected for up to about 6 minutes; sends then report that they failed.

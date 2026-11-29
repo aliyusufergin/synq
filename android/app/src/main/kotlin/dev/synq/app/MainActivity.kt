@@ -301,10 +301,11 @@ class MainActivity : Activity() {
         ) { openAppNotificationSettings() }
         val brand = Build.MANUFACTURER.lowercase()
         val brandName = BRAND_NAMES[brand] ?: Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
-        val steps = VENDOR_STEPS[brand]
+        val guide = VENDOR_STEPS[brand]
+        val steps = guide?.steps
         val openGuide = {
             // Don't Kill My App keeps current steps per brand; unknown brands get its overview.
-            val page = if (steps != null) brand else ""
+            val page = guide?.page ?: ""
             try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com/$page"))) } catch (_: Exception) {}
         }
         vendorUndo = ui.pill("Mark as not done", Ui.Kind.OUTLINE, small = true) { Store(this).vendorStepDone = false; render() }
@@ -319,12 +320,15 @@ class MainActivity : Activity() {
             action = "Show how",
             doneWord = "Done",
             extra = ui.column(12).apply {
-                if (steps != null) {
-                    addView(numbered("1", "Open synq's app settings."))
-                    addView(ui.pill("Open app settings", Ui.Kind.OUTLINE, small = true) { openAppSettings() }.also {
-                        it.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(38) }
-                    })
-                    steps.forEachIndexed { i, step -> addView(numbered("${i + 2}", settingNames(step))) }
+                if (guide != null) {
+                    val first = if (guide.fromAppSettings) 2 else 1
+                    if (guide.fromAppSettings) {
+                        addView(numbered("1", "Open synq's app settings."))
+                        addView(ui.pill("Open app settings", Ui.Kind.OUTLINE, small = true) { openAppSettings() }.also {
+                            it.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(38) }
+                        })
+                    }
+                    guide.steps.forEachIndexed { i, step -> addView(numbered("${i + first}", settingNames(step))) }
                 } else {
                     addView(ui.pill("Open app settings", Ui.Kind.OUTLINE, small = true) { openAppSettings() }.also { wrap(it) })
                 }
@@ -752,15 +756,24 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        /** Vendor battery managers that stop background apps despite the Android exemption. */
+        /**
+         * Phone makers whose battery managers stop background apps despite the Android exemption, keyed
+         * by Build.MANUFACTURER in lower case: the steps (setting names in quotes are shown in bold),
+         * whether they start in synq's app settings, and the brand's page on dontkillmyapp.com.
+         */
+        private class VendorGuide(val steps: List<String>, val fromAppSettings: Boolean = true, val page: String)
+
         private val VENDOR_STEPS = mapOf(
-            "realme" to listOf("Open \"Battery usage\".", "Turn on \"Allow background activity\".", "Turn on \"Allow auto launch\", if you see it."),
-            "oppo" to listOf("Open \"Battery usage\".", "Turn on \"Allow auto launch\".", "Turn on \"Allow background activity\"."),
-            "oneplus" to listOf("Open \"Battery usage\".", "Turn on \"Allow auto launch\".", "Turn on \"Allow background activity\"."),
-            "xiaomi" to listOf("Turn on \"Autostart\".", "Open \"Battery saver\" and choose \"No restrictions\"."),
-            "samsung" to listOf("Open \"Battery\".", "Choose \"Unrestricted\"."),
+            "realme" to VendorGuide(listOf("Open \"Battery usage\".", "Turn on \"Allow background activity\".", "Turn on \"Allow auto launch\", if you see it."), page = "realme"),
+            "oppo" to VendorGuide(listOf("Open \"Battery usage\".", "Turn on \"Allow auto launch\".", "Turn on \"Allow background activity\"."), page = "oppo"),
+            "oneplus" to VendorGuide(listOf("Open \"Battery usage\".", "Turn on \"Allow auto launch\".", "Turn on \"Allow background activity\"."), page = "oneplus"),
+            "xiaomi" to VendorGuide(listOf("Turn on \"Autostart\".", "Open \"Battery saver\" and choose \"No restrictions\"."), page = "xiaomi"),
+            "samsung" to VendorGuide(listOf("Open \"Battery\".", "Choose \"Unrestricted\"."), page = "samsung"),
+            "vivo" to VendorGuide(listOf("Open \"Battery\" and allow \"High background power consumption\" (or choose \"Unrestricted\").", "In Settings, find \"Autostart\" and turn it on for synq."), page = "vivo"),
+            "huawei" to VendorGuide(listOf("In Settings, open \"Battery\" → \"App launch\".", "Find synq and turn off \"Manage automatically\".", "Turn on \"Auto-launch\", \"Secondary launch\" and \"Run in background\"."), fromAppSettings = false, page = "huawei"),
+            "honor" to VendorGuide(listOf("In Settings, open \"Battery\" → \"App launch\".", "Find synq and turn off \"Manage automatically\".", "Turn on \"Auto-launch\", \"Secondary launch\" and \"Run in background\"."), fromAppSettings = false, page = "huawei"),
         )
-        private val BRAND_NAMES = mapOf("realme" to "realme", "oppo" to "OPPO", "oneplus" to "OnePlus", "xiaomi" to "Xiaomi", "samsung" to "Samsung")
+        private val BRAND_NAMES = mapOf("realme" to "realme", "oppo" to "OPPO", "oneplus" to "OnePlus", "xiaomi" to "Xiaomi", "samsung" to "Samsung", "vivo" to "vivo", "huawei" to "Huawei", "honor" to "HONOR")
         private const val SCAN = 1
         private const val PERMISSIONS = 2
         private const val REACH_TIPS_AFTER_MS = 10_000L
