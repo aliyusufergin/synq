@@ -1,0 +1,39 @@
+name: Bug report
+description: Something doesn't work as the README says.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: synq on the Mac and the phone, macOS version, phone model and Android version.
+      placeholder: "synq 0.1.3 / 0.1.3, macOS 26.1, Pixel 8 Android 16"
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: Connection
+      options:
+        - Same Wi-Fi
+        - VPN (e.g. Tailscale)
+        - Don't know
+  - type: textarea
+    id: logs
+    attributes:
+      label: Connection log (optional)
+      description: |
+        Phone: `adb shell run-as dev.synq.app cat files/events.log`.
+        Mac: `/usr/bin/log show --last 1h --predicate 'subsystem == "dev.synq.mac"'`.
+        These hold connection events only, no contents, but check before pasting
+        (they can include your devices' names and addresses).
+      render: text

@@ -1,6 +1,18 @@
-<p align="center"><img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="synq icon"></p>
+<p align="center"><img src="art/banner.png" alt="synq: Android ↔ Mac, directly over your own network" width="760"></p>
 
-# synq
+<p align="center">
+  <a href="https://github.com/aliyusufergin/synq/releases/latest"><img src="https://img.shields.io/github/v/release/aliyusufergin/synq?label=release&color=ff5a2e" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B-262626" alt="macOS 26+">
+  <img src="https://img.shields.io/badge/Android-10%2B-262626" alt="Android 10+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-262626" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/aliyusufergin/synq/releases/latest"><b>Download for Mac and Android</b></a>
+  · <a href="#install">Install</a>
+  · <a href="#security">Security</a>
+  · <a href="docs/BUILDING.md">Build from source</a>
+</p>
 
 A small Android ↔ macOS companion. Your phone and your Mac talk directly over your own
 network: no accounts, no cloud, no server of ours.
@@ -21,7 +33,7 @@ network: no accounts, no cloud, no server of ours.
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="Confirming the Mac when pairing">
 </p>
 
-Status: works on the author's devices (realme GT 2 Pro, Android 15; macOS 26). Early.
+> **Status:** early. Works every day on the author's devices (realme GT 2 Pro, Android 15; macOS 26).
 
 ## Install
 
@@ -35,45 +47,6 @@ Status: works on the author's devices (realme GT 2 Pro, Android 15; macOS 26). E
   signing key's SHA-256 is
   `ac56db4378215d1974e3b501d9c37f31330601a6ab88dce66fddb991743d646c`. A synq you built yourself
   is signed with a different key, so uninstall it first (and pair again).
-
-## Security
-
-- Every connection is TLS 1.3 with authentication on both sides. Each device has its own key;
-  pairing exchanges the keys' fingerprints through a QR code shown on the Mac, and from then on
-  each side accepts only that key.
-- Pairing is possible only while the Mac shows the QR code (it closes after 3 minutes).
-- A device that is not paired cannot send, read or change anything.
-- Network discovery (Bonjour) only helps find the Mac's address; it grants nothing.
-- Received file names cannot leave the Downloads folder or replace an existing file.
-- Nothing is logged about the contents of the clipboard, notifications or files.
-- The phone never reads the clipboard in the background. Android allows that only to the app on
-  screen, so sending from the phone always takes a tap.
-
-The protocol is documented in [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), with test vectors
-in `protocol/vectors/`, so another platform can implement it from the document alone.
-
-## Requirements
-
-- Mac with macOS 26 or later, Xcode (Swift 6.2+), and an **Apple Development** signing
-  certificate: add your Apple ID in Xcode → Settings → Accounts. (Ad-hoc signing makes macOS
-  forget synq's permissions.)
-- Android 10 or later. To build: JDK 21 and the Android SDK (platform 37, build tools 37), with
-  `sdk.dir` in `android/local.properties`.
-- Both devices on the same network, or connected through your own VPN (see below).
-
-## Build and install yourself
-
-```sh
-scripts/test.sh                       # all tests; also builds the Android APK
-scripts/build-mac.sh                  # builds and signs apple/build/synq.app
-open apple/build/synq.app
-
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-`scripts/make-dmg.sh` builds the release `.dmg` (Apple silicon and Intel) into `apple/build/`.
-`scripts/make-apk.sh` builds the release APK and signs it with the release key (the maintainer's;
-see the script).
 
 synq appears in the Mac's menu bar as a phone icon. It turns on **Open at Login** the first time
 it runs (switch it off in its menu). Opened straight from the `.dmg`, it asks you to move it to
@@ -142,6 +115,22 @@ enter the Mac's VPN IP (for Tailscale, its `100.x.y.z` address). If the VPN was 
 the Mac's VPN address was already in the QR code. The status card on the phone says whether the
 connection runs **On your local network** or **Via your VPN**.
 
+## Security
+
+- Every connection is TLS 1.3 with authentication on both sides. Each device has its own key;
+  pairing exchanges the keys' fingerprints through a QR code shown on the Mac, and from then on
+  each side accepts only that key.
+- Pairing is possible only while the Mac shows the QR code (it closes after 3 minutes).
+- A device that is not paired cannot send, read or change anything.
+- Network discovery (Bonjour) only helps find the Mac's address; it grants nothing.
+- Received file names cannot leave the Downloads folder or replace an existing file.
+- Nothing is logged about the contents of the clipboard, notifications or files.
+- The phone never reads the clipboard in the background. Android allows that only to the app on
+  screen, so sending from the phone always takes a tap.
+
+The protocol is documented in [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), with test vectors
+in `protocol/vectors/`, so another platform can implement it from the document alone.
+
 ## Known limits
 
 - **One-time codes**: Android 15 hides codes in notifications from apps with notification
@@ -166,15 +155,11 @@ connection runs **On your local network** or **Via your VPN**.
 - Phone: `adb shell run-as dev.synq.app cat files/events.log` (connection events only).
 - Mac: `/usr/bin/log show --last 1h --predicate 'subsystem == "dev.synq.mac"'`.
 
-## Layout
+## Building and contributing
 
-- `protocol/PROTOCOL.md`: the wire protocol, the contract between implementations.
-  `protocol/vectors/`: test vectors every implementation must pass; regenerate with
-  `python3 protocol/tools/gen_vectors.py` (also a reference implementation).
-- `apple/SynqKit`: Swift package. `SynqProtocol` (protocol), `SynqHost` (the Mac's server),
-  `SynqMac` (the menu bar app), `synq-testhost` (a headless host for the interop tests).
-- `android/`: Gradle project. `:protocol` (Kotlin protocol, pure JVM), `:link` (connection,
-  pairing, file transfer; tested against the Swift host), `:app` (the Android app).
+See [docs/BUILDING.md](docs/BUILDING.md): requirements, tests, building the apps and the release
+files, and how the repository is laid out. Bugs and ideas: [issues](https://github.com/aliyusufergin/synq/issues).
+Security problems: see [SECURITY.md](SECURITY.md).
 
 ## License
 
