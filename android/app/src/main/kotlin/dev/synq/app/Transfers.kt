@@ -134,14 +134,30 @@ class Transfers(
             is Message.FileResult -> results[m.id]?.offer(m)
             is Message.FileCancel -> cancelled += m.id
             is Message.Url -> if (isWebLink(m.url)) linkNotification(m.url)
-            is Message.Clip -> main.post {
-                EventLog.add("text from the Mac put on the clipboard")  // never the text itself
-                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("synq", m.text))
-            }
+            is Message.Clip -> main.post { putClip(m.text) }
             else -> return false
         }
         return true
     }
+
+    /** Main thread. Never logs the text itself. */
+    private fun putClip(text: String) {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (text.isNotEmpty()) {
+            cm.setPrimaryClip(ClipData.newPlainText("synq", text))
+            clipSetAt = now
+            EventLog.add("text from the Mac put on the clipboard")
+        } else if (clipSetAt != 0L && now - clipSetAt < CLEAR_WINDOW_MS) {
+            // The Mac's clipboard was cleared (a password manager's timeout). An app in the
+            // background can't see whether the phone's still holds our text; within this window
+            // it most likely does.
+            cm.clearPrimaryClip()
+            clipSetAt = 0L
+            EventLog.add("clipboard cleared, as on the Mac")
+        }
+    }
+    private var clipSetAt = 0L
 
     private fun receiveFile(offer: Message.FileOffer) {
         val c = connector()
@@ -257,6 +273,8 @@ class Transfers(
         private const val PROGRESS_STEP = 4L * 1024 * 1024
         private const val RESULT_TIMEOUT_S = 30L
         private const val BRIEF_MS = 5_000L
+        /** Longer than password managers' longest clear-after time (Bitwarden: 5 min). */
+        private const val CLEAR_WINDOW_MS = 10 * 60_000L
 
         fun isWebLink(s: String): Boolean {
             if (s.any { it.isWhitespace() }) return false

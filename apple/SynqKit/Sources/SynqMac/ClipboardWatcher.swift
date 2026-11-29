@@ -5,7 +5,7 @@ import AppKit
 /// and only when [wanted] says someone would receive them.
 @MainActor
 final class ClipboardWatcher {
-    enum Copied { case text(String), skipped(String) }
+    enum Copied { case text(String), cleared, skipped(String) }
 
     /// Marker types from nspasteboard.org that password managers and clipboard tools put on
     /// items that must not be kept or synced; 1Password also uses its own.
@@ -19,6 +19,7 @@ final class ClipboardWatcher {
     private let pasteboard = NSPasteboard.general
     private var lastChange: Int
     private var ignoredChange: Int?
+    private var emptySeen: Int?
     private var timer: Timer?
     private let wanted: () -> Bool
     private let onCopy: (Copied) -> Void
@@ -55,9 +56,15 @@ final class ClipboardWatcher {
     private func check() {
         let change = pasteboard.changeCount
         guard change != lastChange else { return }
-        lastChange = change
-        guard change != ignoredChange, wanted() else { return }
+        guard change != ignoredChange, wanted() else { lastChange = change; return }
         let types = Set(pasteboard.types ?? [])
+        // Writers clear first and fill in a moment later (same change count): an empty
+        // clipboard counts as cleared only if it is still empty on the next look.
+        if types.isEmpty, emptySeen != change { emptySeen = change; return }
+        lastChange = change
+        // Password managers clear the clipboard after a while: emptied, or overwritten with
+        // nothing visible (browser extensions write "" or a NUL).
+        if types.isEmpty { return onCopy(.cleared) }
         if !types.isDisjoint(with: Self.privateTypes) { return onCopy(.skipped("marked private")) }
         // Finder copies of files carry their names as text; that isn't what the user means to paste.
         if types.contains(.fileURL) { return }
@@ -65,6 +72,7 @@ final class ClipboardWatcher {
         guard let text = pasteboard.string(forType: .string) else {
             return onCopy(.skipped("macOS denied access to the clipboard"))
         }
-        if !text.isEmpty { onCopy(.text(text)) }
+        let visible = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.controlCharacters))
+        onCopy(visible.isEmpty ? .cleared : .text(text))
     }
 }
