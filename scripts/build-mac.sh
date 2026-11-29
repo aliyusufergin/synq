@@ -24,6 +24,16 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp SynqMac/Info.plist "$app/Contents/Info.plist"
 cp "$bin" "$app/Contents/MacOS/synq"
 cp SynqMac/synq.icns "$app/Contents/Resources/synq.icns"
-codesign --force --options runtime --timestamp=none --sign "$identity" "$app"
-codesign --verify --strict "$app"
+# Sparkle (updates). synq isn't sandboxed, so Sparkle's XPC services aren't needed; its helpers
+# are signed inside out with our identity before the app.
+mkdir -p "$app/Contents/Frameworks"
+ditto "$(dirname "$bin")/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+fw="$app/Contents/Frameworks/Sparkle.framework"
+rm -rf "$fw/Versions/B/XPCServices" "$fw/XPCServices"
+sign() { codesign --force --options runtime --timestamp=none --sign "$identity" "$@"; }
+sign "$fw/Versions/B/Autoupdate"
+sign "$fw/Versions/B/Updater.app"
+sign "$fw"
+sign "$app"
+codesign --verify --strict --deep "$app"
 echo "Built $(pwd)/$app (signed: $identity)"

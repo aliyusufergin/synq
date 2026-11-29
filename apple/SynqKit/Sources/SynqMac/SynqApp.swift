@@ -6,10 +6,11 @@ import SwiftUI
 @main
 struct SynqApp: App {
     @State private var model = AppModel()
+    @State private var updates = Updates()
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContent(model: model)
+            MenuContent(model: model, updates: updates)
         } label: {
             MenuBarLabel(model: model)
                 .task { model.start() }
@@ -24,6 +25,7 @@ struct SynqApp: App {
 
 struct MenuContent: View {
     let model: AppModel
+    let updates: Updates
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -75,6 +77,7 @@ struct MenuContent: View {
             } label: { Label("Paired Phones", systemImage: "iphone.gen3") }
         }
         Divider()
+        UpdatesMenu(updates: updates)
         Toggle("Open at Login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
         Button("Quit synq") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }

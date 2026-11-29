@@ -54,6 +54,13 @@ synq appears in the Mac's menu bar as a phone icon. It turns on **Open at Login*
 it runs (switch it off in its menu). Opened straight from the `.dmg`, it asks you to move it to
 Applications first and doesn't add a login item.
 
+**Updates.** The Mac app updates itself (with [Sparkle](https://sparkle-project.org)): on its
+second launch it asks whether to check automatically, and the menu has **Check for Updates…** and
+an on/off switch. A check downloads `appcast.xml` from this repository's latest GitHub release, a plain
+request that says only which synq version asks; each update must carry synq's signature. Versions before 0.1.4 need one
+manual update from the .dmg. The Android app updates through F-Droid once it's there; until then,
+install the new APK from Releases over the old one.
+
 ## Pair
 
 1. On the Mac: synq menu → **Pair a Phone…**. A QR code appears.
@@ -165,7 +172,7 @@ Security problems: see [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). QR scanning uses [ZXing](https://github.com/zxing/zxing) core
+MIT, see [LICENSE](LICENSE). The Mac app updates with [Sparkle](https://github.com/sparkle-project/Sparkle) (MIT). QR scanning uses [ZXing](https://github.com/zxing/zxing) core
 (Apache 2.0). The Android app bundles the fonts [Inter Tight](https://github.com/rsms/inter-tight)
 and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (SIL Open Font License 1.1; the
 licences sit next to the fonts in `android/app/src/main/assets/fonts`).

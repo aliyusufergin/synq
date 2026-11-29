@@ -1,0 +1,1 @@
+While synq isn't connected, the status card shows the same ON in grey instead of OFF.

@@ -38,3 +38,30 @@ PY
 hdiutil detach -quiet "$tmp/mnt"
 hdiutil convert -quiet "$tmp/rw.dmg" -format UDZO -o "$dmg"
 echo "Built $dmg"
+
+# Sparkle feed for this release (attached to the GitHub release next to the .dmg; the app reads
+# releases/latest/download/appcast.xml). Signed with the EdDSA key in the login keychain
+# (account "synq"; generate_keys -x <file> --account synq exports a backup).
+# SYNQ_DOWNLOAD_BASE overrides where the .dmg is downloaded from (for testing an update locally).
+build="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' apple/SynqMac/Info.plist)"
+sparkle=apple/SynqKit/.build/artifacts/sparkle/Sparkle/bin
+sig="$("$sparkle/sign_update" --account synq "$dmg")"  # sparkle:edSignature="…" length="…"
+base="${SYNQ_DOWNLOAD_BASE:-https://github.com/aliyusufergin/synq/releases/download/v$version}"
+cat > apple/build/appcast.xml <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>synq</title>
+    <item>
+      <title>synq $version</title>
+      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+      <sparkle:version>$build</sparkle:version>
+      <sparkle:shortVersionString>$version</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/aliyusufergin/synq/releases/tag/v$version</sparkle:fullReleaseNotesLink>
+      <enclosure url="$base/synq-$version.dmg" type="application/octet-stream" $sig/>
+    </item>
+  </channel>
+</rss>
+XML
+echo "Built apple/build/appcast.xml"
