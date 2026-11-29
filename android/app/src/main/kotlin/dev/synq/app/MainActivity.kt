@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 import dev.synq.link.Pairing
 import dev.synq.protocol.PairingUri
@@ -28,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var setup: TextView
     private lateinit var battery: Button
     private lateinit var appSettings: Button
+    private lateinit var sensitive: Switch
     private val onState = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,11 +46,17 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
             }
         }
+        sensitive = Switch(this).apply {
+            text = "Hide text from the Mac from the keyboard's clipboard suggestions and history"
+            isChecked = Store(this@MainActivity).sensitiveClips
+            setPadding(0, 24, 0, 24)
+            setOnCheckedChangeListener { _, on -> Store(this@MainActivity).sensitiveClips = on }
+        }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 96, 48, 48)
             addView(TextView(context).apply { text = "synq"; textSize = 32f; setPadding(0, 0, 0, 24) })
-            for (v in listOf(status, scan, paste, unpair, setup, battery, appSettings)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            for (v in listOf(status, scan, paste, unpair, sensitive, setup, battery, appSettings)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         })
         requestPermissionsOnce()
         if (Store(this).host != null) SynqService.start(this)
@@ -88,6 +96,7 @@ class MainActivity : Activity() {
         paste.visibility = scan.visibility
         unpair.visibility = if (host == null) Button.GONE else Button.VISIBLE
         if (host != null) unpair.text = "Unpair ${host.name}"
+        sensitive.visibility = if (host != null && Build.VERSION.SDK_INT >= 33) Switch.VISIBLE else Switch.GONE
         renderSetup(host != null)
     }
 

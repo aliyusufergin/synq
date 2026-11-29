@@ -58,6 +58,15 @@ class Store(context: Context) {
         if (new != old) host = new
     }
 
+    /**
+     * Mark text from the Mac as sensitive (Android 13+): keyboards neither suggest nor keep it in
+     * their clipboard history, and the "copied" preview hides it. synq can't tell a password from
+     * other text, so it applies to all of it. Off by default.
+     */
+    var sensitiveClips: Boolean
+        get() = prefs.getBoolean("clip.sensitive", false)
+        set(v) { prefs.edit().putBoolean("clip.sensitive", v).apply() }
+
     var host: Pairing.Host?
         get() {
             val fp = prefs.getString("host.fp", null) ?: return null

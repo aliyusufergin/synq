@@ -145,7 +145,11 @@ class Transfers(
         val cm = context.getSystemService(ClipboardManager::class.java)
         val now = android.os.SystemClock.elapsedRealtime()
         if (text.isNotEmpty()) {
-            cm.setPrimaryClip(ClipData.newPlainText("synq", text))
+            val clip = ClipData.newPlainText("synq", text)
+            if (android.os.Build.VERSION.SDK_INT >= 33 && Store(context).sensitiveClips) {
+                clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            }
+            cm.setPrimaryClip(clip)
             clipSetAt = now
             EventLog.add("text from the Mac put on the clipboard")
         } else if (clipSetAt != 0L && now - clipSetAt < CLEAR_WINDOW_MS) {
