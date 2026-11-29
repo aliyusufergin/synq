@@ -144,28 +144,16 @@ class Transfers(
         return true
     }
 
-    /** Main thread. Never logs the text itself. */
+    /** Main thread. Never logs the text itself. An empty `clip` is ignored (PROTOCOL.md 7.3). */
     private fun putClip(text: String) {
-        val cm = context.getSystemService(ClipboardManager::class.java)
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (text.isNotEmpty()) {
-            val clip = ClipData.newPlainText("synq", text)
-            if (android.os.Build.VERSION.SDK_INT >= 33 && Store(context).sensitiveClips) {
-                clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
-            }
-            cm.setPrimaryClip(clip)
-            clipSetAt = now
-            EventLog.add("text from the Mac put on the clipboard")
-        } else if (clipSetAt != 0L && now - clipSetAt < CLEAR_WINDOW_MS) {
-            // The Mac's clipboard was cleared (a password manager's timeout). An app in the
-            // background can't see whether the phone's still holds our text; within this window
-            // it most likely does.
-            cm.clearPrimaryClip()
-            clipSetAt = 0L
-            EventLog.add("clipboard cleared, as on the Mac")
+        if (text.isEmpty()) return
+        val clip = ClipData.newPlainText("synq", text)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && Store(context).sensitiveClips) {
+            clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
         }
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        EventLog.add("text from the Mac put on the clipboard")
     }
-    private var clipSetAt = 0L
 
     private fun receiveFile(offer: Message.FileOffer) {
         val c = connector()
@@ -283,8 +271,6 @@ class Transfers(
         private const val PROGRESS_STEP = 4L * 1024 * 1024
         private const val RESULT_TIMEOUT_S = 30L
         private const val BRIEF_MS = 5_000L
-        /** Longer than password managers' longest clear-after time (Bitwarden: 5 min). */
-        private const val CLEAR_WINDOW_MS = 10 * 60_000L
 
         fun isWebLink(s: String): Boolean {
             if (s.any { it.isWhitespace() }) return false

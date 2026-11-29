@@ -183,7 +183,7 @@ client reconnects.
 |---|---|---|---|
 | `battery` | client → host | `level` int 0–100, `charging` bool | Sent after `hello` and on every change. |
 | `ring` | both | `on` bool | Host → client: start or stop ringing. Client → host: reports the client's ringing state when it changes (for example the user stopped it on the phone, or it timed out). |
-| `clip` | both | `text` string | Put `text` on the receiver's clipboard. Also used to send plain text. An empty `text` means "the sender's clipboard was cleared" (e.g. by a password manager): the receiver SHOULD clear its clipboard if it still holds what an earlier `clip` put there, and otherwise leave it alone. |
+| `clip` | both | `text` string | Put `text` on the receiver's clipboard. Also used to send plain text. A receiver ignores an empty `text`. |
 | `url` | both | `url` string | Open (or offer to open) the URL on the receiver. Receivers MUST only act on `http` and `https` URLs. |
 | `notif` | client → host | `key` string, `pkg` string, `app` string, `title` string (opt.), `text` string (opt.), `time` int | A notification was posted or updated on the client. `key` identifies it; a `notif` with a known `key` replaces the earlier one. `time` is when it was posted, in milliseconds since the Unix epoch (the host may show old ones without a banner). |
 | `notif.gone` | client → host | `key` string | The notification was removed on the client. |

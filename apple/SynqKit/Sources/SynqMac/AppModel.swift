@@ -63,8 +63,6 @@ final class AppModel {
             clipboardProblem = nil
         }
     }
-    /// The phone holds text copied on the Mac, so clearing the Mac's clipboard should clear it too.
-    @ObservationIgnored private var clipboardOnPhone = false
     /// Why the last copy wasn't sent, shown in the menu until the next one.
     private(set) var clipboardProblem: String?
     @ObservationIgnored private lazy var clipboard = ClipboardWatcher(
@@ -73,21 +71,11 @@ final class AppModel {
 
     private func copied(_ c: ClipboardWatcher.Copied) {
         switch c {
-        case .other:
-            clipboardOnPhone = false  // the Mac's clipboard no longer holds what the phone got
         case .skipped(let why):
-            clipboardOnPhone = false
             log.notice("copied item not sent: \(why, privacy: .public)")
             clipboardProblem = why == "marked private" ? nil : "Clipboard not sent: \(why)"
-        case .cleared:
-            // Only clear what synq put on the phone; tell it once.
-            guard clipboardOnPhone else { return }
-            clipboardOnPhone = false
-            for fp in connected.keys { _ = host?.send(.clip(text: ""), to: fp) }
-            log.notice("clipboard cleared on the Mac; clearing the phone's")
         case .text(let text):
             let sent = connected.keys.filter { host?.send(.clip(text: text), to: $0) == true }
-            clipboardOnPhone = !sent.isEmpty
             clipboardProblem = !sent.isEmpty ? nil
                 : (try? Message.clip(text: text).frame()) == nil ? "Clipboard not sent: too large" : "Clipboard not sent: phone not reachable"
         }
@@ -299,9 +287,8 @@ final class AppModel {
                 NSWorkspace.shared.open(u)
             }
         case .message(_, .clip(let text)) where text.isEmpty:
-            break  // the phone's clipboard was cleared; ours holds the user's own copies too
+            break  // nothing to paste; don't wipe the user's clipboard
         case .message(_, .clip(let text)):
-            clipboardOnPhone = false
             log.notice("text from the phone put on the clipboard")
             clipboard.put(text)
         case .message(let fp, .notif(let n)):

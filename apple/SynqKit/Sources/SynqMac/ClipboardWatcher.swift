@@ -5,8 +5,7 @@ import AppKit
 /// and only when [wanted] says someone would receive them.
 @MainActor
 final class ClipboardWatcher {
-    /// `other`: a change that isn't sent (nobody to receive it, a file, an image).
-    enum Copied { case text(String), cleared, skipped(String), other }
+    enum Copied { case text(String), skipped(String) }
 
     /// Marker types from nspasteboard.org that password managers and clipboard tools put on
     /// items that must not be kept or synced; 1Password also uses its own.
@@ -57,24 +56,23 @@ final class ClipboardWatcher {
     private func check() {
         let change = pasteboard.changeCount
         guard change != lastChange else { return }
-        guard change != ignoredChange else { lastChange = change; return }
-        guard wanted() else { lastChange = change; return onCopy(.other) }
         let types = Set(pasteboard.types ?? [])
-        // Writers clear first and fill in a moment later (same change count): an empty
-        // clipboard counts as cleared only if it is still empty on the next look.
-        if types.isEmpty, emptySeen != change { emptySeen = change; return }
+        // Writers clear first and fill in a moment later under the same change count: look
+        // once more on the next tick before taking it as empty.
+        if types.isEmpty {
+            if emptySeen == change { lastChange = change } else { emptySeen = change }
+            return
+        }
         lastChange = change
-        // Password managers clear the clipboard after a while: emptied, or overwritten with
-        // "" or a NUL (browser extensions).
-        if types.isEmpty { return onCopy(.cleared) }
+        guard change != ignoredChange, wanted() else { return }
         if !types.isDisjoint(with: Self.privateTypes) { return onCopy(.skipped("marked private")) }
         // Finder copies of files carry their names as text; that isn't what the user means to paste.
-        if types.contains(.fileURL) { return onCopy(.other) }
-        guard types.contains(.string) else { return onCopy(.other) }  // images and other non-text
+        if types.contains(.fileURL) { return }
+        guard types.contains(.string) else { return }  // images and other non-text
         guard let text = pasteboard.string(forType: .string) else {
             return onCopy(.skipped("macOS denied access to the clipboard"))
         }
-        // Nothing, or only NULs: what clearing looks like. Spaces are a real copy.
-        onCopy(text.unicodeScalars.allSatisfy { $0 == "\u{0}" } ? .cleared : .text(text))
+        // Empty or only NULs is a password manager clearing the clipboard: nothing to send.
+        if !text.unicodeScalars.allSatisfy({ $0 == "\u{0}" }) { onCopy(.text(text)) }
     }
 }
