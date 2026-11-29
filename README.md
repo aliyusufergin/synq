@@ -30,7 +30,11 @@ Status: works on the author's devices (realme GT 2 Pro, Android 15; macOS 26). E
   Applications. It is signed but not notarized, so the first time macOS refuses to open it: open
   **System Settings → Privacy & Security**, scroll down to the message about synq and click
   **Open Anyway**. Requires macOS 26 or later (Apple silicon or Intel).
-- **Android:** build it yourself (below) for now.
+- **Android:** download `synq-<version>.apk` from the same release and open it on the phone
+  (allow installing from your browser or file manager when asked). Android 10 or later. Its
+  signing key's SHA-256 is
+  `ac56db4378215d1974e3b501d9c37f31330601a6ab88dce66fddb991743d646c`. A synq you built yourself
+  is signed with a different key, so uninstall it first (and pair again).
 
 ## Security
 
@@ -68,6 +72,8 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 `scripts/make-dmg.sh` builds the release `.dmg` (Apple silicon and Intel) into `apple/build/`.
+`scripts/make-apk.sh` builds the release APK and signs it with the release key (the maintainer's;
+see the script).
 
 synq appears in the Mac's menu bar as a phone icon. It turns on **Open at Login** the first time
 it runs (switch it off in its menu). Opened straight from the `.dmg`, it asks you to move it to
