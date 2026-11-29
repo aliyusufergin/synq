@@ -204,6 +204,9 @@ final class AppModel {
             log.notice("disconnected \(fp.prefix(8), privacy: .public)")
             connected[fp] = nil
         case .message(let fp, .battery(let level, let charging)):
+            if connected[fp]?.battery?.charging != charging {
+                log.notice("battery \(level, privacy: .public)% charging=\(charging, privacy: .public)")
+            }
             connected[fp]?.battery = (level, charging)
         case .message(let fp, .ring(let on)):
             if on { ringAnswered = true; ringProblem = nil }
