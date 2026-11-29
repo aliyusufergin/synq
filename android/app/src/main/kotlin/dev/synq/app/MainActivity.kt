@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var battery: Button
     private lateinit var appSettings: Button
     private lateinit var sensitive: Switch
+    private lateinit var notifAccess: Button
     private val onState = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +47,15 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
             }
         }
+        notifAccess = Button(this).apply {
+            text = "Allow notification access"
+            setOnClickListener {
+                val me = android.content.ComponentName(this@MainActivity, NotifListener::class.java)
+                val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, me.flattenToString())
+                startActivity(if (Build.VERSION.SDK_INT >= 30) detail else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        }
         sensitive = Switch(this).apply {
             text = "Hide text from the Mac from the keyboard's clipboard suggestions and history"
             isChecked = Store(this@MainActivity).sensitiveClips
@@ -56,7 +66,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 96, 48, 48)
             addView(TextView(context).apply { text = "synq"; textSize = 32f; setPadding(0, 0, 0, 24) })
-            for (v in listOf(status, scan, paste, unpair, sensitive, setup, battery, appSettings)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            for (v in listOf(status, scan, paste, unpair, sensitive, setup, notifAccess, battery, appSettings)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         })
         requestPermissionsOnce()
         if (Store(this).host != null) SynqService.start(this)
@@ -104,10 +114,18 @@ class MainActivity : Activity() {
     private fun renderSetup(paired: Boolean) {
         val exempt = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         val vendor = VENDOR_STEPS[Build.MANUFACTURER.lowercase()]
-        setup.visibility = if (paired && (!exempt || vendor != null)) TextView.VISIBLE else TextView.GONE
+        val notifs = NotifListener.hasAccess(this)
+        setup.visibility = if (paired && (!exempt || vendor != null || !notifs)) TextView.VISIBLE else TextView.GONE
+        notifAccess.visibility = if (paired && !notifs) Button.VISIBLE else Button.GONE
         battery.visibility = if (paired && !exempt) Button.VISIBLE else Button.GONE
-        appSettings.visibility = if (paired && vendor != null) Button.VISIBLE else Button.GONE
+        // Also where "Allow restricted settings" lives (⋮ menu) for notification access.
+        appSettings.visibility = if (paired && (vendor != null || !notifs)) Button.VISIBLE else Button.GONE
         setup.text = buildString {
+            if (!notifs) {
+                append("To show your notifications on the Mac:\n")
+                append("• Allow notification access. If its switch is greyed out, open synq's app settings, tap ⋮ and choose \"Allow restricted settings\" first.\n\n")
+            }
+            if (exempt && vendor == null) return@buildString
             append("To stay connected with the screen off:\n")
             append(if (exempt) "✓ Runs in the background\n" else "• Allow synq to run in the background (battery optimization)\n")
             if (vendor != null) append("• ").append(vendor)

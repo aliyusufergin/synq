@@ -152,6 +152,7 @@ class SynqService : Service(), Connector.Listener {
             )
         }
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
+        NotifListener.sink = { m -> sendAsync(m) }
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { battery = batteryOf(it) }
         ringer.restoreVolume()  // a ring cut short by a crash or kill
     }
@@ -211,6 +212,7 @@ class SynqService : Service(), Connector.Listener {
             getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
             getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(usableCallback)
             unregisterReceiver(screenOn)
+            NotifListener.sink = null
             unregisterReceiver(batteryReceiver)
             ringer.stop()
         }
@@ -235,6 +237,7 @@ class SynqService : Service(), Connector.Listener {
         // connector thread before it reads, so these go out before anything else.
         battery?.let { connector?.send(it) }
         if (ringer.ringing) connector?.send(Message.Ring(true))
+        NotifListener.instance?.snapshot()?.forEach { connector?.send(it) }
     }
 
     /** Puts the address that worked first, so a Mac whose IP changed is found directly next time. */
@@ -250,6 +253,7 @@ class SynqService : Service(), Connector.Listener {
     override fun onMessage(message: Message) {
         when (message) {
             is Message.Ring -> main.post { if (message.on) ringer.start() else ringer.stop() }
+            is Message.NotifDismiss -> NotifListener.instance?.dismiss(message.key)
             else -> if (!transfers.onMessage(message)) Log.d(TAG, "message ${message::class.simpleName}")  // features arrive in later steps
         }
     }

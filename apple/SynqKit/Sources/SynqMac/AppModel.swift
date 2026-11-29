@@ -53,6 +53,7 @@ final class AppModel {
     let deviceName = Foundation.Host.current().localizedName ?? "Mac"
 
     private let notificationDelegate = NotificationDelegate()
+    let phoneNotifications = PhoneNotifications()
 
     /// Mac → phone clipboard: text copied on the Mac goes to every connected phone.
     var clipboardSync = Storage.clipboardSync {
@@ -93,6 +94,13 @@ final class AppModel {
         guard host == nil else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = notificationDelegate
+        notificationDelegate.onPhoneClosed = { [weak self] id, fp, key in
+            guard let self else { return }
+            self.phoneNotifications.closedOnMac(identifier: id, fp: fp, key: key, connected: self.connected[fp] != nil) {
+                _ = self.host?.send($0, to: fp)
+            }
+        }
+        phoneNotifications.start()
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         do {
             let identity = try DeviceIdentity(privateKey: Storage.loadOrCreateKey())
@@ -132,6 +140,7 @@ final class AppModel {
         Storage.pairedDevices = paired
         connected[fingerprint] = nil
         host?.unpair(fingerprint)
+        phoneNotifications.forget(fingerprint)
     }
 
     /// How long the phone has to confirm a ring request. A phone that vanished without a word
@@ -232,6 +241,7 @@ final class AppModel {
         case .connected(let fp, let name, let platform):
             log.notice("connected \(name, privacy: .public) \(fp.prefix(8), privacy: .public)")
             connected[fp] = Peer(name: name, platform: platform)
+            phoneNotifications.connected(fp) { _ = host?.send($0, to: fp) }
             if let old = paired[fp], old != name {  // the phone was renamed (never re-adds an unpaired one)
                 paired[fp] = name
                 Storage.pairedDevices = paired
@@ -259,6 +269,10 @@ final class AppModel {
             clipboardOnPhone = false
             log.notice("text from the phone put on the clipboard")
             clipboard.put(text)
+        case .message(let fp, .notif(let n)):
+            phoneNotifications.posted(fp, n)
+        case .message(let fp, .notifGone(let key)):
+            phoneNotifications.gone(fp, key: key)
         case .message: break  // features arrive in later steps; must stay after the specific cases
         case .fileIncoming(_, let id, let name, let size):
             track(FileTask(id: id, name: name, size: size, incoming: true, state: .running(0)))
@@ -283,8 +297,21 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
         -> UNNotificationPresentationOptions { [.banner, .list] }
 
+    /// A phone notification was closed (dismissed or clicked): identifier, phone fingerprint, key.
+    nonisolated(unsafe) var onPhoneClosed: (@MainActor @Sendable (String, String, String) -> Void)?  // set once at start
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let path = response.notification.request.content.userInfo["reveal"] as? String else { return }
+        let request = response.notification.request
+        let info = request.content.userInfo
+        if let fp = info["fp"] as? String, let key = info["key"] as? String {
+            let closed = [UNNotificationDismissActionIdentifier, UNNotificationDefaultActionIdentifier]
+            if closed.contains(response.actionIdentifier), let handler = onPhoneClosed {
+                let id = request.identifier
+                await handler(id, fp, key)
+            }
+            return
+        }
+        guard let path = info["reveal"] as? String else { return }
         await MainActor.run { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
     }
 }

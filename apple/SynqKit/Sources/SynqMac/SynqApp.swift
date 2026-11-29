@@ -51,6 +51,7 @@ struct MenuContent: View {
             }
             Toggle("Send Copied Text to Phone", isOn: Binding(get: { model.clipboardSync }, set: { model.clipboardSync = $0 }))
             if let problem = model.clipboardProblem { Text(problem) }
+            PhoneNotificationsMenu(notifications: model.phoneNotifications)
         }
         if !model.files.isEmpty {
             Divider()
@@ -71,6 +72,24 @@ struct MenuContent: View {
         }
         Divider()
         Button("Quit synq") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+}
+
+/// On/off for phone notifications, and per app.
+struct PhoneNotificationsMenu: View {
+    let notifications: PhoneNotifications
+
+    var body: some View {
+        Menu("Phone Notifications") {
+            Toggle("Show on This Mac", isOn: Binding(get: { notifications.enabled }, set: { notifications.enabled = $0 }))
+            if !notifications.apps.isEmpty {
+                Divider()
+                ForEach(notifications.apps.sorted(by: { $0.value.localizedCompare($1.value) == .orderedAscending }), id: \.key) { pkg, name in
+                    Toggle(name, isOn: Binding(get: { !notifications.muted.contains(pkg) }, set: { notifications.setMuted(pkg, !$0) }))
+                }
+                .disabled(!notifications.enabled)
+            }
+        }
     }
 }
 

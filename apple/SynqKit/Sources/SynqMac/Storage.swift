@@ -42,6 +42,24 @@ enum Storage {
         set { UserDefaults.standard.set(newValue, forKey: "clipboardSync") }
     }
 
+    /// Phone notifications in Notification Center (on unless turned off).
+    static var notificationsEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "notificationsEnabled") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "notificationsEnabled") }
+    }
+
+    /// Apps whose notifications arrived so far: package -> name.
+    static var notificationApps: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "notificationApps") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "notificationApps") }
+    }
+
+    /// Packages whose notifications are not shown.
+    static var mutedApps: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "mutedApps") ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: "mutedApps") }
+    }
+
     /// Paired phones: fingerprint -> display name.
     static var pairedDevices: [String: String] {
         get { UserDefaults.standard.dictionary(forKey: pairedKey) as? [String: String] ?? [:] }
