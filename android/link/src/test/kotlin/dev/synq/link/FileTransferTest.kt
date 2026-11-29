@@ -164,6 +164,13 @@ class FileTransferTest {
         }
     }
 
+    @Test fun aTooLargeClipIsRefusedWithoutDroppingTheConnection() {
+        assertEquals(false, connector.send(Message.Clip("x".repeat(1024 * 1024))))
+        assertTrue(connector.isConnected)
+        assertTrue(connector.send(Message.Clip("small")))
+        host.expect("message") { it.toString().contains("small") }
+    }
+
     @Test fun aTruncatedPushFailsCleanly() {
         val fid = FileTransfer.newId()
         connector.send(Message.FileOffer(fid, "cut.bin", 1_000_000))

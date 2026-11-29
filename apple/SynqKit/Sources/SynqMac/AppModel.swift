@@ -54,6 +54,32 @@ final class AppModel {
 
     private let notificationDelegate = NotificationDelegate()
 
+    /// Mac → phone clipboard: text copied on the Mac goes to every connected phone.
+    var clipboardSync = Storage.clipboardSync {
+        didSet {
+            Storage.clipboardSync = clipboardSync
+            clipboardSync ? clipboard.start() : clipboard.stop()
+            clipboardProblem = nil
+        }
+    }
+    /// Why the last copy wasn't sent, shown in the menu until the next one.
+    private(set) var clipboardProblem: String?
+    @ObservationIgnored private lazy var clipboard = ClipboardWatcher(
+        wanted: { [weak self] in self?.connected.isEmpty == false },
+        onCopy: { [weak self] in self?.copied($0) })
+
+    private func copied(_ c: ClipboardWatcher.Copied) {
+        switch c {
+        case .skipped(let why):
+            log.notice("copied item not sent: \(why, privacy: .public)")
+            clipboardProblem = why == "marked private" ? nil : "Clipboard not sent: \(why)"
+        case .text(let text):
+            let sent = connected.keys.filter { host?.send(.clip(text: text), to: $0) == true }
+            clipboardProblem = !sent.isEmpty ? nil
+                : (try? Message.clip(text: text).frame()) == nil ? "Clipboard not sent: too large" : "Clipboard not sent: phone not reachable"
+        }
+    }
+
     func start() {
         guard host == nil else { return }
         let center = UNUserNotificationCenter.current()
@@ -66,6 +92,7 @@ final class AppModel {
             }
             self.host = host
             host.start()
+            if clipboardSync { clipboard.start() }
         } catch {
             status = .failed("\(error)")
         }
@@ -219,8 +246,7 @@ final class AppModel {
             }
         case .message(_, .clip(let text)):
             log.notice("text from the phone put on the clipboard")
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            clipboard.put(text)
         case .message: break  // features arrive in later steps; must stay after the specific cases
         case .fileIncoming(_, let id, let name, let size):
             track(FileTask(id: id, name: name, size: size, incoming: true, state: .running(0)))

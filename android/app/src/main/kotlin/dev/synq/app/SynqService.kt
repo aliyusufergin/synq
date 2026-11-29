@@ -170,7 +170,7 @@ class SynqService : Service(), Connector.Listener {
         if (intent?.action == ACTION_SHARE) {
             val clip = intent.clipData
             if (clip != null) transfers.sendFiles((0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri })
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { transfers.sendText(it) }
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { transfers.sendText(it, asClip = intent.getBooleanExtra(EXTRA_AS_CLIP, false)) }
             // Then fall through: the connector is already running, or gets started below.
         }
         val c = connector
@@ -293,9 +293,25 @@ class SynqService : Service(), Connector.Listener {
             !c.isConnected -> if (networkUsable()) EventLog.add("$why: retry") else return
             // The host pings after 5 min of silence (PROTOCOL.md 7.1); longer means it is gone.
             silent > STALE_MS -> EventLog.add("$why: silent for ${silent / 1000} s, reconnecting")
-            else -> return
+            else -> return probe(c, why)
         }
         c.kick(rediscover, hold = { retryLock.acquire(30_000) })
+    }
+
+    /**
+     * The session looks fine, but a host that went away while the phone slept may not have been
+     * heard (PROTOCOL.md 7.1): ping it. A closed host answers with a reset at once; one that
+     * vanished doesn't answer, and the session is replaced after [PROBE_TIMEOUT_MS].
+     */
+    private fun probe(c: Connector, why: String) {
+        val sent = SystemClock.elapsedRealtime()
+        io.execute { c.probe() }
+        main.postDelayed({
+            if (connector === c && c.isConnected && lastReceived < sent) {
+                EventLog.add("$why: no answer to ping, reconnecting")
+                c.kick(true, hold = { retryLock.acquire(30_000) })
+            }
+        }, PROBE_TIMEOUT_MS)
     }
 
     /** An alarm every ~10 min that also fires in Doze, armed for as long as the service runs. */
@@ -332,8 +348,11 @@ class SynqService : Service(), Connector.Listener {
         private const val ACTION_WATCHDOG = "dev.synq.app.WATCHDOG"
         const val ACTION_STOP_RING = "dev.synq.app.STOP_RING"
         const val ACTION_SHARE = "dev.synq.app.SHARE"
+        /** With [ACTION_SHARE] text: always send as `clip`, even a link. */
+        const val EXTRA_AS_CLIP = "dev.synq.app.AS_CLIP"
         private const val WATCHDOG_MS = 10 * 60_000L
         private const val STALE_MS = 7 * 60_000L
+        private const val PROBE_TIMEOUT_MS = 30_000L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, SynqService::class.java))

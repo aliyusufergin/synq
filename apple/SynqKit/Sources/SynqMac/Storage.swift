@@ -36,6 +36,12 @@ enum Storage {
         }
     }
 
+    /// Text copied on the Mac goes to the phone (on unless turned off).
+    static var clipboardSync: Bool {
+        get { UserDefaults.standard.object(forKey: "clipboardSync") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "clipboardSync") }
+    }
+
     /// Paired phones: fingerprint -> display name.
     static var pairedDevices: [String: String] {
         get { UserDefaults.standard.dictionary(forKey: pairedKey) as? [String: String] ?? [:] }

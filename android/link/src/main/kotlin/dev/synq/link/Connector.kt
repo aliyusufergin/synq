@@ -111,8 +111,15 @@ class Connector(
     /** Sends on the control connection. Must not be called on Android's main thread. Returns false if there is none or it just broke. */
     fun send(message: Message): Boolean {
         val c = channel ?: return false
-        return try { c.send(message); true } catch (e: IOException) { c.close(); false }
+        return try { c.send(message); true } catch (e: MessageTooLarge) { false } catch (e: IOException) { c.close(); false }
     }
+
+    /**
+     * Pings the host now. A host that closed the connection while this phone slept (its FIN can be
+     * lost to Wi-Fi power saving) answers with a reset, which ends the session at once and starts
+     * a reconnect. The pong is ignored. Off the main thread.
+     */
+    fun probe() { send(Message.Ping(0)) }
 
     private fun loop() {
         var backoff = 1_000L

@@ -49,6 +49,8 @@ struct MenuContent: View {
                 }
                 if let problem = model.ringProblem { Text(problem) }
             }
+            Toggle("Send Copied Text to Phone", isOn: Binding(get: { model.clipboardSync }, set: { model.clipboardSync = $0 }))
+            if let problem = model.clipboardProblem { Text(problem) }
         }
         if !model.files.isEmpty {
             Divider()

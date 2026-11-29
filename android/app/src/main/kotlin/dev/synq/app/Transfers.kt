@@ -22,6 +22,7 @@ import dev.synq.link.FileTransfer
 import dev.synq.link.LocalIdentity
 import dev.synq.protocol.FileName
 import dev.synq.protocol.Message
+import dev.synq.protocol.frame
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -60,12 +61,19 @@ class Transfers(
     /** Sends shared files; each gets its own notification with the outcome. */
     fun sendFiles(uris: List<Uri>) = uris.forEach { uri -> worker.execute { sendFile(uri) } }
 
-    /** Shared text: a single http(s) link goes as `url` (the Mac opens it), anything else as `clip`. */
-    fun sendText(text: String) = worker.execute {
+    /**
+     * Shared text: a single http(s) link goes as `url` (the Mac opens it), anything else as `clip`.
+     * [asClip] (clipboard tile, text selection) always sends `clip`, for pasting on the Mac.
+     */
+    fun sendText(text: String, asClip: Boolean = false) = worker.execute {
         val trimmed = text.trim()
-        val m = if (isWebLink(trimmed)) Message.Url(trimmed) else Message.Clip(text)
+        val m = if (!asClip && isWebLink(trimmed)) Message.Url(trimmed) else Message.Clip(text)
         val ok = connector()?.send(m) == true
-        notify(if (ok) "Sent to your Mac" else "Couldn't send: not connected to your Mac", null)
+        when {
+            ok -> if (!asClip) notify("Sent to your Mac", null, brief = true)  // the tile already showed a toast
+            runCatching { m.frame() }.isSuccess -> notify("Couldn't send: not connected to your Mac", null)
+            else -> notify("Couldn't send: the text is too large", null)
+        }
     }
 
     private fun sendFile(uri: Uri) {
@@ -127,6 +135,7 @@ class Transfers(
             is Message.FileCancel -> cancelled += m.id
             is Message.Url -> if (isWebLink(m.url)) linkNotification(m.url)
             is Message.Clip -> main.post {
+                EventLog.add("text from the Mac put on the clipboard")  // never the text itself
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("synq", m.text))
             }
             else -> return false
@@ -222,11 +231,13 @@ class Transfers(
             .build())
     }
 
-    private fun notify(text: String, tap: PendingIntent?, n: Int = nextNotification.getAndIncrement()) {
+    /** [brief]: a success the user doesn't need to keep; it goes away by itself. */
+    private fun notify(text: String, tap: PendingIntent?, n: Int = nextNotification.getAndIncrement(), brief: Boolean = false) {
         nm.notify(n, Notification.Builder(context, RECEIVED)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(text)
             .apply { if (tap != null) setContentIntent(tap) }
+            .apply { if (brief) setTimeoutAfter(BRIEF_MS) }
             .setAutoCancel(true)
             .build())
     }
@@ -245,6 +256,7 @@ class Transfers(
         private const val RECEIVED = "received"
         private const val PROGRESS_STEP = 4L * 1024 * 1024
         private const val RESULT_TIMEOUT_S = 30L
+        private const val BRIEF_MS = 5_000L
 
         fun isWebLink(s: String): Boolean {
             if (s.any { it.isWhitespace() }) return false

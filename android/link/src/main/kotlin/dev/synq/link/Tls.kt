@@ -98,7 +98,7 @@ class Channel(val socket: SSLSocket) : AutoCloseable {
 
     /** Throws [IOException] if the connection is broken, or if the message is too large for one frame. */
     fun send(message: Message) {
-        val bytes = try { message.frame().encoded() } catch (e: Exception) { throw IOException("message too large", e) }
+        val bytes = try { message.frame().encoded() } catch (e: Exception) { throw MessageTooLarge(e) }
         synchronized(output) {
             output.write(bytes)
             output.flush()
@@ -127,3 +127,6 @@ class Channel(val socket: SSLSocket) : AutoCloseable {
         try { socket.close() } catch (_: IOException) {}
     }
 }
+
+/** The message doesn't fit in one frame (PROTOCOL.md section 5); nothing was sent, the channel is fine. */
+class MessageTooLarge(cause: Throwable) : IOException("message too large", cause)
