@@ -1,0 +1,1 @@
+The "Stop <brand> from closing synq" Setup step shows numbered steps, and now covers vivo, Huawei and HONOR too. The keyboard setting is called "Keep Mac text out of keyboard history".

@@ -768,7 +768,7 @@ class MainActivity : Activity() {
             "oppo" to VendorGuide(listOf("Open \"Battery usage\".", "Turn on \"Allow auto launch\".", "Turn on \"Allow background activity\"."), page = "oppo"),
             "oneplus" to VendorGuide(listOf("Open \"Battery usage\".", "Turn on \"Allow auto launch\".", "Turn on \"Allow background activity\"."), page = "oneplus"),
             "xiaomi" to VendorGuide(listOf("Turn on \"Autostart\".", "Open \"Battery saver\" and choose \"No restrictions\"."), page = "xiaomi"),
-            "samsung" to VendorGuide(listOf("Open \"Battery\".", "Choose \"Unrestricted\"."), page = "samsung"),
+            "samsung" to VendorGuide(listOf("Open \"Battery\" and choose \"Unrestricted\".", "In Settings, open \"Battery\" → \"Background usage limits\" and add synq to \"Never sleeping apps\"."), page = "samsung"),
             "vivo" to VendorGuide(listOf("Open \"Battery\" and allow \"High background power consumption\" (or choose \"Unrestricted\").", "In Settings, find \"Autostart\" and turn it on for synq."), page = "vivo"),
             "huawei" to VendorGuide(listOf("In Settings, open \"Battery\" → \"App launch\".", "Find synq and turn off \"Manage automatically\".", "Turn on \"Auto-launch\", \"Secondary launch\" and \"Run in background\"."), fromAppSettings = false, page = "huawei"),
             "honor" to VendorGuide(listOf("In Settings, open \"Battery\" → \"App launch\".", "Find synq and turn off \"Manage automatically\".", "Turn on \"Auto-launch\", \"Secondary launch\" and \"Run in background\"."), fromAppSettings = false, page = "huawei"),
