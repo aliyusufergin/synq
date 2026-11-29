@@ -9,8 +9,8 @@ import kotlin.math.hypot
 
 /**
  * The status picture on the main screen: a grid of dots where lit dots are big and coloured and
- * the rest are small and faint. Shows "ON" when connected, a dim "OFF" while the Mac is out of
- * reach, and two separate rings while no Mac is paired.
+ * the rest are small and faint. Shows "ON" when connected, the same "ON" without colour while not
+ * connected (out of reach, connecting, paused), and two separate rings while no Mac is paired.
  */
 class DotMatrix(context: Context, private val ui: Ui) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -30,7 +30,7 @@ class DotMatrix(context: Context, private val ui: Ui) : View(context) {
         picture = p
         when (p) {
             Picture.ON -> word("ON", intArrayOf(ui.text, ui.accent), 10f)
-            Picture.OFF -> word("OFF", intArrayOf(ui.dotDim, ui.dotDim, ui.dotDim), 9f)
+            Picture.OFF -> word("ON", intArrayOf(ui.dotDim, ui.dotDim), 10f)
             Picture.APART -> rings()
         }
         contentDescription = when (p) { Picture.ON -> "Connected"; Picture.OFF -> "Not connected"; Picture.APART -> "Not paired" }
@@ -83,7 +83,6 @@ class DotMatrix(context: Context, private val ui: Ui) : View(context) {
         val GLYPHS = mapOf(
             'O' to listOf(" ### ", "#   #", "#   #", "#   #", "#   #", "#   #", " ### "),
             'N' to listOf("#   #", "##  #", "# # #", "#  ##", "#   #", "#   #", "#   #"),
-            'F' to listOf("#####", "#    ", "#    ", "#### ", "#    ", "#    ", "#    "),
         )
     }
 }
