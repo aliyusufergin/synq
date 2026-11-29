@@ -12,8 +12,16 @@ network: no accounts, no cloud, no server of ours.
 - **Phone battery** in the Mac's menu bar.
 - **Ring the phone** from the Mac, even when it is on silent.
 
-Status: works on the author's devices (realme GT 2 Pro, Android 15; macOS 26). Early, not yet
-packaged: you build it yourself.
+Status: works on the author's devices (realme GT 2 Pro, Android 15; macOS 26). Early.
+
+## Install
+
+- **Mac:** download `synq-<version>.dmg` from
+  [Releases](https://github.com/aliyusufergin/synq/releases), open it and drag synq to
+  Applications. It is signed but not notarized, so the first time macOS refuses to open it: open
+  **System Settings → Privacy & Security**, scroll down to the message about synq and click
+  **Open Anyway**. Requires macOS 26 or later (Apple silicon or Intel).
+- **Android:** build it yourself (below) for now.
 
 ## Security
 
@@ -40,7 +48,7 @@ in `protocol/vectors/`, so another platform can implement it from the document a
   `sdk.dir` in `android/local.properties`.
 - Both devices on the same network, or connected through your own VPN (see below).
 
-## Build and install
+## Build and install yourself
 
 ```sh
 scripts/test.sh                       # all tests; also builds the Android APK
@@ -49,6 +57,8 @@ open apple/build/synq.app
 
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+`scripts/make-dmg.sh` builds the release `.dmg` (Apple silicon and Intel) into `apple/build/`.
 
 synq appears in the Mac's menu bar as a phone icon. It turns on **Open at Login** the first time
 it runs (switch it off in its menu). The login item points at the app where it was first opened;

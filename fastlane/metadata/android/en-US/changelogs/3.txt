@@ -1,0 +1,1 @@
+New icon. Pause on the status card. The phone maker's battery setting is now a Setup step with a link to Don't Kill My App. The VPN label is correct after a network change.
