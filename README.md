@@ -1,24 +1,139 @@
 # synq
 
-Android ↔ macOS companion: files, links and text, clipboard, phone notifications on the Mac,
-phone battery in the menu bar, ring the phone. Local network only, no accounts, no cloud.
-End-to-end encrypted with TLS 1.3 and keys pinned at QR pairing.
+A small Android ↔ macOS companion. Your phone and your Mac talk directly over your own
+network: no accounts, no cloud, no server of ours.
 
-Status: early development.
+- **Files, links and text** both ways. Files land in Downloads; links open on the Mac or arrive
+  as a tappable notification on the phone; text goes to the other side's clipboard.
+- **Clipboard.** Text you copy on the Mac is on the phone a second later. On the phone, one tap
+  sends the clipboard to the Mac.
+- **Phone notifications on the Mac**, in Notification Center. Close one on the Mac and it goes
+  away on the phone too (and the other way round). Choose which apps show.
+- **Phone battery** in the Mac's menu bar.
+- **Ring the phone** from the Mac, even when it is on silent.
+
+Status: works on the author's devices (realme GT 2 Pro, Android 15; macOS 26). Early, not yet
+packaged: you build it yourself.
+
+## Security
+
+- Every connection is TLS 1.3 with authentication on both sides. Each device has its own key;
+  pairing exchanges the keys' fingerprints through a QR code shown on the Mac, and from then on
+  each side accepts only that key.
+- Pairing is possible only while the Mac shows the QR code (it closes after 3 minutes).
+- A device that is not paired cannot send, read or change anything.
+- Network discovery (Bonjour) only helps find the Mac's address; it grants nothing.
+- Received file names cannot leave the Downloads folder or replace an existing file.
+- Nothing is logged about the contents of the clipboard, notifications or files.
+- The phone never reads the clipboard in the background. Android allows that only to the app on
+  screen, so sending from the phone always takes a tap.
+
+The protocol is documented in [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md), with test vectors
+in `protocol/vectors/`, so another platform can implement it from the document alone.
+
+## Requirements
+
+- Mac with macOS 26 or later, Xcode (Swift 6.2+), and an **Apple Development** signing
+  certificate: add your Apple ID in Xcode → Settings → Accounts. (Ad-hoc signing makes macOS
+  forget synq's permissions.)
+- Android 10 or later. To build: JDK 21 and the Android SDK (platform 37, build tools 37), with
+  `sdk.dir` in `android/local.properties`.
+- Both devices on the same network, or connected through your own VPN (see below).
+
+## Build and install
+
+```sh
+scripts/test.sh                       # all tests; also builds the Android APK
+scripts/build-mac.sh                  # builds and signs apple/build/synq.app
+open apple/build/synq.app
+
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+synq appears in the Mac's menu bar as a phone icon. It turns on **Open at Login** the first time
+it runs (switch it off in its menu). The login item points at the app where it was first opened;
+move it to `/Applications` first if you like, then open it from there.
+
+## Pair
+
+1. On the Mac: synq menu → **Pair a Phone…**. A QR code appears.
+2. On the phone: open synq → **Scan pairing code**, and confirm the Mac's name.
+
+Both sides show "connected". From then on they find each other by themselves, also after a
+restart (once the phone has been unlocked).
+
+## Phone settings
+
+The synq screen on the phone lists what is still missing:
+
+- **Notification access**, to mirror notifications. If the switch is greyed out (apps installed
+  outside an app store), open synq's app settings, tap ⋮ → **Allow restricted settings**, then
+  try again.
+- **Run in the background** (battery optimization exemption), so the connection survives with
+  the screen off.
+- Some phone makers stop background apps on their own. synq's screen shows the steps for
+  realme, OPPO, OnePlus, Xiaomi and Samsung (for realme: synq's app settings → Battery usage →
+  **Allow background activity**, and **Allow auto launch** if present). On other brands, look for
+  similar settings.
+
+synq keeps one connection open with very little traffic: the Mac checks it every 5 minutes, the
+phone only answers.
+
+## Use
+
+On the Mac, everything is in the menu bar menu:
+
+- **Ring** the phone (and **Stop Ringing**). The phone rings at full alarm volume for 30 s and
+  restores its volume afterwards; stop it from the notification on the phone too.
+- **Send File…**: several files are sent one after another.
+- **Send Clipboard**: sends what is on the Mac's clipboard (a link shows up as a notification
+  on the phone).
+- **Send Copied Text to Phone**: automatic clipboard sync, on by default.
+- **Phone Notifications**: on/off, and per app.
+
+On the phone:
+
+- **Share → synq: send to Mac** from any app: files, links (opened on the Mac) and text.
+- **Quick Settings tile "Send clipboard"**: add it with the pencil in Quick Settings; one tap
+  puts the phone's clipboard on the Mac's.
+- **Send to Mac** in the text-selection menu (apps that use Android's standard selection menu).
+- **Hide text from the Mac from the keyboard's suggestions**: marks text from the Mac as
+  sensitive, so keyboards like Gboard don't suggest it or keep it in their history (Android 13+).
+
+### Away from home (VPN)
+
+synq never relays through anyone's server. To use it away from home, connect both devices to
+your own VPN, such as Tailscale, and on the phone tap **Add the Mac's VPN address** and enter
+the Mac's VPN IP (for Tailscale, its `100.x.y.z` address). If the VPN was on when you paired,
+the Mac's VPN address was already in the QR code.
+
+## Known limits
+
+- **One-time codes**: Android 15 hides codes in notifications from apps with notification
+  access, so they reach the Mac redacted. For personal use you can allow synq to see them:
+  `adb shell appops set dev.synq.app RECEIVE_SENSITIVE_NOTIFICATIONS allow`.
+- **Passwords copied in a browser** (e.g. from a password manager's browser extension) can't be
+  told apart from other text, so they are sent to the phone. Password managers' desktop apps that
+  mark copies as concealed are skipped.
+- The phone's battery level may lag up to about 5 minutes while the phone is in deep sleep.
+- If the phone disappears without a word (out of range, switched off), the Mac may show it as
+  connected for up to about 6 minutes; sends then report that they failed.
+- After the Mac restarts while the phone sleeps, the phone reconnects when its screen turns on
+  or within about 10–15 minutes.
+- Notifications come with the app's name and text, not its icon or actions; replying from the
+  Mac is not supported.
+
+## Troubleshooting
+
+- Phone: `adb shell run-as dev.synq.app cat files/events.log` (connection events only).
+- Mac: `/usr/bin/log show --last 1h --predicate 'subsystem == "dev.synq.mac"'`.
 
 ## Layout
 
-- `protocol/PROTOCOL.md`: the wire protocol. The contract between implementations.
-- `protocol/vectors/`: test vectors every implementation must pass.
-  Regenerate with `python3 protocol/tools/gen_vectors.py`.
-- `apple/SynqKit`: Swift package with the protocol implementation (`SynqProtocol`).
-- `android/`: Gradle project. `:protocol` is the Kotlin protocol implementation (pure JVM),
-  `:app` is the Android app.
-
-## Build and test
-
-Requires Xcode (Swift 6.2+), JDK 21 and the Android SDK (platform 37, build-tools 37).
-
-```sh
-scripts/test.sh
-```
+- `protocol/PROTOCOL.md`: the wire protocol, the contract between implementations.
+  `protocol/vectors/`: test vectors every implementation must pass; regenerate with
+  `python3 protocol/tools/gen_vectors.py` (also a reference implementation).
+- `apple/SynqKit`: Swift package. `SynqProtocol` (protocol), `SynqHost` (the Mac's server),
+  `SynqMac` (the menu bar app), `synq-testhost` (a headless host for the interop tests).
+- `android/`: Gradle project. `:protocol` (Kotlin protocol, pure JVM), `:link` (connection,
+  pairing, file transfer; tested against the Swift host), `:app` (the Android app).
