@@ -16,9 +16,10 @@ identity="${SYNQ_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk
 
 app=build/synq.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp SynqMac/Info.plist "$app/Contents/Info.plist"
 cp "$bin" "$app/Contents/MacOS/synq"
+cp SynqMac/synq.icns "$app/Contents/Resources/synq.icns"
 codesign --force --options runtime --timestamp=none --sign "$identity" "$app"
 codesign --verify --strict "$app"
 echo "Built $(pwd)/$app (signed: $identity)"

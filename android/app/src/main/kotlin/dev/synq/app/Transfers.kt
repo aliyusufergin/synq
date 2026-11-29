@@ -226,7 +226,7 @@ class Transfers(
         val view = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val n = nextNotification.getAndIncrement()
         nm.notify(n, Notification.Builder(context, RECEIVED)
-            .setSmallIcon(android.R.drawable.ic_menu_share)
+            .setSmallIcon(R.drawable.ic_stat_synq)
             .setContentTitle("Link from your Mac")
             .setContentText(url)
             .setContentIntent(PendingIntent.getActivity(context, n, view, PendingIntent.FLAG_IMMUTABLE))
@@ -248,7 +248,7 @@ class Transfers(
     /** [brief]: a success the user doesn't need to keep; it goes away by itself. */
     private fun notify(text: String, tap: PendingIntent?, n: Int = nextNotification.getAndIncrement(), brief: Boolean = false) {
         nm.notify(n, Notification.Builder(context, RECEIVED)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(R.drawable.ic_stat_synq)
             .setContentTitle(text)
             .apply { if (tap != null) setContentIntent(tap) }
             .apply { if (brief) setTimeoutAfter(BRIEF_MS) }

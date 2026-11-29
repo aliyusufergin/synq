@@ -11,68 +11,140 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.view.WindowInsets
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import dev.synq.link.Pairing
 import dev.synq.protocol.PairingUri
 import kotlin.concurrent.thread
 
-/** Pairing and connection status. */
+/** Pairing, connection status, setup steps and settings. */
 class MainActivity : Activity() {
+    private lateinit var ui: Ui
+    private lateinit var statusDot: View
     private lateinit var status: TextView
-    private lateinit var scan: Button
-    private lateinit var paste: Button
-    private lateinit var unpair: Button
-    private lateinit var setup: TextView
-    private lateinit var battery: Button
-    private lateinit var appSettings: Button
+    private lateinit var statusDetail: TextView
+    private lateinit var pairButtons: LinearLayout
+    private lateinit var setupCard: LinearLayout
+    private lateinit var setupNotifs: LinearLayout
+    private lateinit var setupBattery: LinearLayout
+    private lateinit var sendCard: LinearLayout
+    private lateinit var settingsCard: LinearLayout
     private lateinit var sensitive: Switch
-    private lateinit var notifAccess: Button
-    private lateinit var manual: Button
+    private lateinit var manualDetail: TextView
+    private lateinit var unpairTitle: TextView
     private val onState = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        status = TextView(this).apply { textSize = 20f; setPadding(0, 0, 0, 32) }
-        scan = Button(this).apply { text = "Scan pairing code"; setOnClickListener { startActivityForResult(Intent(this@MainActivity, ScanActivity::class.java), SCAN) } }
-        paste = Button(this).apply { text = "Paste pairing link"; setOnClickListener { pasteLink() } }
-        unpair = Button(this).apply { text = "Unpair"; setOnClickListener { confirmUnpair() } }
-        setup = TextView(this).apply { textSize = 16f; setPadding(0, 48, 0, 16) }
-        battery = Button(this).apply { text = "Allow synq to run in the background"; setOnClickListener { requestBatteryExemption() } }
-        appSettings = Button(this).apply {
-            text = "Open synq's app settings"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-            }
-        }
-        notifAccess = Button(this).apply {
-            text = "Allow notification access"
-            setOnClickListener {
-                val me = android.content.ComponentName(this@MainActivity, NotifListener::class.java)
-                val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, me.flattenToString())
-                startActivity(if (Build.VERSION.SDK_INT >= 30) detail else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
-        }
-        manual = Button(this).apply { setOnClickListener { editManualAddress() } }
-        sensitive = Switch(this).apply {
-            text = "Hide text from the Mac from the keyboard's clipboard suggestions and history"
-            isChecked = Store(this@MainActivity).sensitiveClips
-            setPadding(0, 24, 0, 24)
-            setOnCheckedChangeListener { _, on -> Store(this@MainActivity).sensitiveClips = on }
-        }
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 96, 48, 48)
-            addView(TextView(context).apply { text = "synq"; textSize = 32f; setPadding(0, 0, 0, 24) })
-            for (v in listOf(status, scan, paste, unpair, manual, sensitive, setup, notifAccess, battery, appSettings)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        })
+        ui = Ui(this)
+        window.statusBarColor = ui.background
+        window.navigationBarColor = ui.background
+        setContentView(buildScreen())
         requestPermissionsOnce()
         if (Store(this).host != null) SynqService.start(this)
         handlePairExtra(intent)
+    }
+
+    private fun buildScreen(): View {
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ImageView(context).apply { setImageResource(R.mipmap.ic_launcher) }, ui.dp(44), ui.dp(44))
+            addView(ui.body("synq", 28f).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(ui.dp(12), 0, 0, 0)
+            })
+        }
+
+        statusDot = ui.dot(ui.secondary)
+        status = ui.body(size = 20f)
+        statusDetail = ui.body(color = ui.secondary)
+        pairButtons = ui.column(8).apply {
+            addView(ui.button("Scan pairing code", primary = true) { startActivityForResult(Intent(this@MainActivity, ScanActivity::class.java), SCAN) })
+            addView(ui.button("Paste pairing link") { pasteLink() })
+        }
+        val statusCard = ui.card().apply {
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(statusDot, LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { marginEnd = ui.dp(12) })
+                addView(status)
+            })
+            addView(statusDetail)
+            addView(pairButtons)
+        }
+
+        fun step(title: String, detail: TextView, action: String, onClick: () -> Unit) = ui.column(8).apply {
+            addView(ui.body(title, 16f))
+            addView(detail.apply { textSize = 14f; setTextColor(ui.secondary) })
+            addView(ui.button(action, primary = true, onClick = onClick), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        setupNotifs = step(
+            "Notification access",
+            ui.body("Shows your phone's notifications on the Mac. If the switch is greyed out, open synq's app settings, tap ⋮ and choose \"Allow restricted settings\" first."),
+            "Allow",
+        ) { openNotificationAccess() }
+        setupBattery = step(
+            "Run in the background",
+            ui.body("Keeps the connection while the screen is off."),
+            "Allow",
+        ) { requestBatteryExemption() }
+        setupCard = ui.card().apply {
+            addView(ui.heading("FINISH SETUP"))
+            addView(setupNotifs)
+            addView(setupBattery)
+        }
+
+        sendCard = ui.card().apply {
+            addView(ui.heading("SEND TO YOUR MAC"))
+            addView(ui.body("• Share → synq: send to Mac, from any app: files, links, text.\n" +
+                "• Quick Settings tile \"Send clipboard\" (add it with the pencil in Quick Settings).\n" +
+                "• \"Send to Mac\" in the text selection menu.\n" +
+                "Text you copy on the Mac arrives here by itself.", 14f, ui.secondary))
+        }
+
+        sensitive = Switch(this).apply {
+            text = "Hide Mac text from keyboard suggestions"
+            textSize = 16f
+            setTextColor(ui.text)
+            minHeight = ui.dp(48)
+            isChecked = Store(this@MainActivity).sensitiveClips
+            setOnCheckedChangeListener { _, on -> Store(this@MainActivity).sensitiveClips = on }
+        }
+        val sensitiveNote = ui.body("Keyboards like Gboard won't suggest or keep text copied on the Mac.", 14f, ui.secondary)
+        manualDetail = ui.body()
+        unpairTitle = TextView(this)
+        settingsCard = ui.card().apply {
+            addView(ui.heading("SETTINGS"))
+            if (Build.VERSION.SDK_INT >= 33) { addView(sensitive); addView(sensitiveNote) }
+            addView(ui.row("Mac address over VPN", manualDetail) { editManualAddress() })
+            // The phone maker's own battery manager can't be read; its steps stay reachable here.
+            VENDOR_STEPS[Build.MANUFACTURER.lowercase()]?.let { steps ->
+                addView(ui.row("Stay connected with the screen off", ui.body(steps)) { openAppSettings() })
+            }
+            addView(ui.row("Unpair", unpairTitle, ui.danger) { confirmUnpair() })
+        }
+
+        val content = ui.column(16).apply {
+            setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(24))
+            for (v in listOf(header, statusCard, setupCard, sendCard, settingsCard)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        return ScrollView(this).apply {
+            setBackgroundColor(ui.background)
+            addView(content)
+            // Edge to edge (Android 15+): keep clear of the status and navigation bars.
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -103,37 +175,41 @@ class MainActivity : Activity() {
 
     private fun render() {
         val host = Store(this).host
-        status.text = if (host == null) "Not paired.\nOn your Mac, choose \"Pair a Phone…\" in the synq menu." else LinkState.text
-        scan.visibility = if (host == null) Button.VISIBLE else Button.GONE
-        paste.visibility = scan.visibility
-        unpair.visibility = if (host == null) Button.GONE else Button.VISIBLE
-        if (host != null) unpair.text = "Unpair ${host.name}"
-        manual.visibility = if (host != null) Button.VISIBLE else Button.GONE
-        manual.text = Store(this).manualAddress?.let { "Mac address over VPN: $it" } ?: "Add the Mac's VPN address (e.g. Tailscale)"
-        sensitive.visibility = if (host != null && Build.VERSION.SDK_INT >= 33) Switch.VISIBLE else Switch.GONE
+        val connected = host != null && LinkState.connected
+        status.text = if (host == null) "Not paired" else LinkState.text
+        statusDot.background.setTint(when {
+            connected -> ui.ok
+            host != null && LinkState.text.startsWith("Connecting") -> ui.waiting
+            else -> ui.secondary
+        })
+        statusDetail.text = if (host == null) "On your Mac, open the synq menu and choose \"Pair a Phone…\", then scan the code." else ""
+        statusDetail.visibility = if (host == null) View.VISIBLE else View.GONE
+        pairButtons.visibility = if (host == null) View.VISIBLE else View.GONE
+        sendCard.visibility = if (host != null) View.VISIBLE else View.GONE
+        settingsCard.visibility = sendCard.visibility
+        manualDetail.text = Store(this).manualAddress ?: "Not set. Add the Mac's VPN IP (e.g. Tailscale) to connect away from home."
+        unpairTitle.text = host?.name.orEmpty()
         renderSetup(host != null)
     }
 
-    /** What the phone needs so the connection lasts with the screen off (route item 3). */
+    /** What the phone still needs, so notifications reach the Mac and the connection lasts with the screen off. */
     private fun renderSetup(paired: Boolean) {
         val exempt = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-        val vendor = VENDOR_STEPS[Build.MANUFACTURER.lowercase()]
         val notifs = NotifListener.hasAccess(this)
-        setup.visibility = if (paired && (!exempt || vendor != null || !notifs)) TextView.VISIBLE else TextView.GONE
-        notifAccess.visibility = if (paired && !notifs) Button.VISIBLE else Button.GONE
-        battery.visibility = if (paired && !exempt) Button.VISIBLE else Button.GONE
-        // Also where "Allow restricted settings" lives (⋮ menu) for notification access.
-        appSettings.visibility = if (paired && (vendor != null || !notifs)) Button.VISIBLE else Button.GONE
-        setup.text = buildString {
-            if (!notifs) {
-                append("To show your notifications on the Mac:\n")
-                append("• Allow notification access. If its switch is greyed out, open synq's app settings, tap ⋮ and choose \"Allow restricted settings\" first.\n\n")
-            }
-            if (exempt && vendor == null) return@buildString
-            append("To stay connected with the screen off:\n")
-            append(if (exempt) "✓ Runs in the background\n" else "• Allow synq to run in the background (battery optimization)\n")
-            if (vendor != null) append("• ").append(vendor)
-        }
+        setupNotifs.visibility = if (!notifs) View.VISIBLE else View.GONE
+        setupBattery.visibility = if (!exempt) View.VISIBLE else View.GONE
+        setupCard.visibility = if (paired && (!notifs || !exempt)) View.VISIBLE else View.GONE
+    }
+
+    private fun openNotificationAccess() {
+        val me = android.content.ComponentName(this, NotifListener::class.java)
+        val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, me.flattenToString())
+        startActivity(if (Build.VERSION.SDK_INT >= 30) detail else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+
+    private fun openAppSettings() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
 
     @android.annotation.SuppressLint("BatteryLife")  // synq's whole job is a persistent connection
@@ -176,6 +252,7 @@ class MainActivity : Activity() {
 
     private fun pair(uri: PairingUri) {
         status.text = "Pairing…"
+        pairButtons.visibility = View.GONE
         val name = Store.deviceName(this)
         thread {
             val result = runCatching { Pairing.pair(uri, DeviceKey.load(), name) }
@@ -236,11 +313,11 @@ class MainActivity : Activity() {
     companion object {
         /** Vendor battery managers that stop background apps despite the Android exemption. */
         private val VENDOR_STEPS = mapOf(
-            "realme" to "realme: in synq's app settings open \"Battery usage\" and turn on \"Allow background activity\" (and \"Allow auto launch\" if your version has it).",
-            "oppo" to "OPPO: in synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
-            "oneplus" to "OnePlus: in synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
-            "xiaomi" to "Xiaomi: in synq's app settings turn on \"Autostart\" and set \"Battery saver\" to \"No restrictions\".",
-            "samsung" to "Samsung: in synq's app settings open \"Battery\" and choose \"Unrestricted\".",
+            "realme" to "In synq's app settings open \"Battery usage\" and turn on \"Allow background activity\" (and \"Allow auto launch\" if your version has it).",
+            "oppo" to "In synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
+            "oneplus" to "In synq's app settings open \"Battery usage\" and turn on \"Allow auto launch\" and \"Allow background activity\".",
+            "xiaomi" to "In synq's app settings turn on \"Autostart\" and set \"Battery saver\" to \"No restrictions\".",
+            "samsung" to "In synq's app settings open \"Battery\" and choose \"Unrestricted\".",
         )
         private const val SCAN = 1
         private const val PERMISSIONS = 2

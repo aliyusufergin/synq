@@ -346,7 +346,7 @@ class SynqService : Service(), Connector.Listener {
 
     private fun notification(text: String): Notification =
         Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(R.drawable.ic_stat_synq)
             .setContentTitle(text)
             .setOngoing(true)
             .setContentIntent(

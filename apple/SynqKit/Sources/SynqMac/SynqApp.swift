@@ -29,50 +29,60 @@ struct MenuContent: View {
     var body: some View {
         switch model.status {
         case .starting: Text("Starting…")
-        case .failed(let msg): Text("Not running: \(msg)")
+        case .failed(let msg): Label("Not running: \(msg)", systemImage: "exclamationmark.triangle")
         case .listening:
             if model.connected.isEmpty {
-                Text(model.paired.isEmpty ? "No phone paired" : "Phone not connected")
+                Label(model.paired.isEmpty ? "No phone paired" : "Phone not connected", systemImage: "iphone.slash")
             } else {
                 ForEach(model.connected.sorted(by: { $0.value.name < $1.value.name }), id: \.key) { fp, peer in
-                    Text("Connected to \(peer.name)")
-                    if let b = peer.battery {
-                        Text("Battery \(b.level)%\(b.charging ? ", charging" : "")")
+                    Section {
+                        if peer.ringing {
+                            Button { model.ring(fp, false) } label: { Label("Stop Ringing", systemImage: "bell.slash") }
+                        } else {
+                            Button { model.ring(fp, true) } label: { Label("Ring Phone", systemImage: "bell.and.waves.left.and.right") }
+                        }
+                        Button { pickFiles { model.sendFiles($0, to: fp) } } label: { Label("Send File…", systemImage: "doc") }
+                        Button { _ = model.sendClipboard(to: fp) } label: { Label("Send Clipboard", systemImage: "doc.on.clipboard") }
+                    } header: {
+                        Text(Self.title(peer))
                     }
-                    if peer.ringing {
-                        Button("Stop Ringing") { model.ring(fp, false) }
-                    } else {
-                        Button("Ring \(peer.name)") { model.ring(fp, true) }
-                    }
-                    Button("Send File…") { pickFiles { model.sendFiles($0, to: fp) } }
-                    Button("Send Clipboard") { _ = model.sendClipboard(to: fp) }
                 }
                 if let problem = model.ringProblem { Text(problem) }
             }
-            Toggle("Send Copied Text to Phone", isOn: Binding(get: { model.clipboardSync }, set: { model.clipboardSync = $0 }))
+            Divider()
+            Toggle(isOn: Binding(get: { model.clipboardSync }, set: { model.clipboardSync = $0 })) {
+                Label("Send Copied Text to Phone", systemImage: "list.clipboard")
+            }
             if let problem = model.clipboardProblem { Text(problem) }
             PhoneNotificationsMenu(notifications: model.phoneNotifications)
         }
         if !model.files.isEmpty {
-            Divider()
-            ForEach(model.files) { t in FileRow(task: t, model: model) }
-            Button("Clear Finished") { model.clearFinished() }
+            Section("Transfers") {
+                ForEach(model.files) { t in FileRow(task: t, model: model) }
+                Button("Clear Finished") { model.clearFinished() }
+            }
         }
         Divider()
-        Button("Pair a Phone…") {
+        Button {
             openWindow(id: "pair")
             NSApp.activate()
-        }
+        } label: { Label("Pair a Phone…", systemImage: "qrcode") }
         if !model.paired.isEmpty {
-            Menu("Paired Phones") {
+            Menu {
                 ForEach(model.paired.sorted(by: { $0.value < $1.value }), id: \.key) { fp, name in
                     Button("Unpair \(name)") { model.unpair(fp) }
                 }
-            }
+            } label: { Label("Paired Phones", systemImage: "iphone.gen3") }
         }
         Divider()
         Toggle("Open at Login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
         Button("Quit synq") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+
+    /// "Pixel · 84%, charging"
+    static func title(_ peer: AppModel.Peer) -> String {
+        guard let b = peer.battery else { return peer.name }
+        return "\(peer.name) · \(b.level)%\(b.charging ? ", charging" : "")"
     }
 }
 
@@ -81,7 +91,7 @@ struct PhoneNotificationsMenu: View {
     let notifications: PhoneNotifications
 
     var body: some View {
-        Menu("Phone Notifications") {
+        Menu {
             Toggle("Show on This Mac", isOn: Binding(get: { notifications.enabled }, set: { notifications.enabled = $0 }))
             if !notifications.apps.isEmpty {
                 Divider()
@@ -90,6 +100,8 @@ struct PhoneNotificationsMenu: View {
                 }
                 .disabled(!notifications.enabled)
             }
+        } label: {
+            Label("Phone Notifications", systemImage: "app.badge")
         }
     }
 }
@@ -152,6 +164,7 @@ struct PairingView: View {
 
     var body: some View {
         VStack(spacing: 16) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
             if let name = model.justPaired {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 48)).foregroundStyle(.green)
                 Text("Paired with \(name)").font(.headline)
