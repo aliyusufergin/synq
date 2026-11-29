@@ -11,7 +11,7 @@ struct SynqApp: App {
         MenuBarExtra {
             MenuContent(model: model)
         } label: {
-            Image(systemName: model.connected.isEmpty ? "iphone.slash" : "iphone")
+            MenuBarLabel(model: model)
                 .task { model.start() }
         }
 
@@ -34,7 +34,18 @@ struct MenuContent: View {
             if model.connected.isEmpty {
                 Text(model.paired.isEmpty ? "No phone paired" : "Phone not connected")
             } else {
-                ForEach(model.connected.values.map(\.name).sorted(), id: \.self) { Text("Connected to \($0)") }
+                ForEach(model.connected.sorted(by: { $0.value.name < $1.value.name }), id: \.key) { fp, peer in
+                    Text("Connected to \(peer.name)")
+                    if let b = peer.battery {
+                        Text("Battery \(b.level)%\(b.charging ? ", charging" : "")")
+                    }
+                    if peer.ringing {
+                        Button("Stop Ringing") { model.ring(fp, false) }
+                    } else {
+                        Button("Ring \(peer.name)") { model.ring(fp, true) }
+                    }
+                }
+                if let problem = model.ringProblem { Text(problem) }
             }
         }
         Divider()
@@ -51,6 +62,21 @@ struct MenuContent: View {
         }
         Divider()
         Button("Quit synq") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+}
+
+/// The phone icon, and the battery of the (first) connected phone next to it.
+struct MenuBarLabel: View {
+    let model: AppModel
+
+    var body: some View {
+        let peer = model.connected.values.sorted(by: { $0.name < $1.name }).first
+        if let b = peer?.battery {
+            // One Text with inline symbols: a menu bar label shows a single image or text reliably.
+            Text("\(Image(systemName: "iphone")) \(b.level)%\(b.charging ? Text(Image(systemName: "bolt.fill")) : Text(""))")
+        } else {
+            Image(systemName: peer == nil ? "iphone.slash" : "iphone")
+        }
     }
 }
 

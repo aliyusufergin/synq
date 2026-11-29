@@ -1,0 +1,128 @@
+package dev.synq.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.util.Log
+
+/**
+ * "Find my phone": plays the alarm sound at full alarm volume for [DURATION_MS]. The alarm
+ * stream plays in silent and vibrate mode, while Do Not Disturb's "total silence" still mutes it.
+ * Main thread only. [onChange] reports every start and stop, whoever caused it.
+ */
+class Ringer(private val context: Context, private val onChange: (Boolean) -> Unit) {
+    private val main = Handler(Looper.getMainLooper())
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private var player: MediaPlayer? = null
+    @Volatile private var active = false  // also read by the connector thread
+    private var savedVolume = -1
+    private val timeout = Runnable { stop() }
+
+    val ringing: Boolean get() = active
+
+    fun start() {
+        if (active) return
+        active = true
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        val p = try {
+            MediaPlayer().apply {
+                setAudioAttributes(attrs)
+                setDataSource(context, uri)
+                isLooping = true
+                setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
+                prepare()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot play the alarm sound: $e")
+            null
+        }
+        try {
+            savedVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
+        } catch (e: SecurityException) {
+            savedVolume = -1
+        }
+        p?.start()  // without a sound, vibration alone still counts as ringing
+        player = p
+        vibrator().vibrate(
+            VibrationEffect.createWaveform(longArrayOf(0, 800, 400), 0),
+            android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM),
+        )
+        showNotification()
+        main.postDelayed(timeout, DURATION_MS)
+        EventLog.add("ring start")
+        onChange(true)
+    }
+
+    fun stop() {
+        if (!active) return
+        active = false
+        main.removeCallbacks(timeout)
+        player?.let { p ->
+            try { p.stop() } catch (_: IllegalStateException) {}
+            p.release()
+        }
+        player = null
+        vibrator().cancel()
+        if (savedVolume >= 0) {
+            try { audio.setStreamVolume(AudioManager.STREAM_ALARM, savedVolume, 0) } catch (_: SecurityException) {}
+            savedVolume = -1
+        }
+        context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        EventLog.add("ring stop")
+        onChange(false)
+    }
+
+    private fun vibrator() = context.getSystemService(VibratorManager::class.java).defaultVibrator
+
+    private fun showNotification() {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Ringing", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Shown while your Mac rings this phone"
+                setSound(null, null)  // the ringer plays the sound itself
+                enableVibration(false)
+            },
+        )
+        val stop = PendingIntent.getService(
+            context, 2, Intent(context, SynqService::class.java).setAction(SynqService.ACTION_STOP_RING),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        nm.notify(
+            NOTIFICATION_ID,
+            Notification.Builder(context, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("Your Mac is ringing this phone")
+                .setContentText("Tap to stop")
+                .setContentIntent(stop)
+                .setDeleteIntent(stop)
+                .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+                .setCategory(Notification.CATEGORY_ALARM)
+                .build(),
+        )
+    }
+
+    companion object {
+        private const val TAG = "synq"
+        private const val CHANNEL = "ring"
+        private const val NOTIFICATION_ID = 2
+        const val DURATION_MS = 30_000L
+    }
+}

@@ -14,6 +14,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -24,6 +25,7 @@ import android.util.Log
 import dev.synq.link.Connector
 import dev.synq.protocol.Message
 import java.net.InetSocketAddress
+import java.util.concurrent.Executors
 
 /** Observable link state for the UI. Read and changed on the main thread. */
 object LinkState {
@@ -75,6 +77,35 @@ class SynqService : Service(), Connector.Listener {
         }
         override fun onLost(network: Network) { usable -= network }
     }
+    /** Sends off the main thread (socket I/O is not allowed there), in order. */
+    private val io = Executors.newSingleThreadExecutor()
+    private fun sendAsync(m: Message) {
+        try { io.execute { connector?.send(m) } } catch (_: java.util.concurrent.RejectedExecutionException) {}  // service stopping
+    }
+
+    private val ringer by lazy { Ringer(this) { on -> sendAsync(Message.Ring(on)) } }
+
+    @Volatile private var battery: Message.Battery? = null
+    /** ACTION_BATTERY_CHANGED fires for voltage and temperature too; only level and charging go out. */
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val b = batteryOf(intent) ?: return
+            if (b != battery) {
+                battery = b
+                sendAsync(b)
+            }
+        }
+    }
+
+    private fun batteryOf(intent: Intent): Message.Battery? {
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return null
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        return Message.Battery((level * 100 / scale).coerceIn(0, 100), charging)
+    }
+
     /** The user is looking at the phone: reconnect now rather than at the next watchdog alarm. */
     private val screenOn = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -119,6 +150,7 @@ class SynqService : Service(), Connector.Listener {
             )
         }
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { battery = batteryOf(it) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -128,6 +160,10 @@ class SynqService : Service(), Connector.Listener {
             return START_NOT_STICKY
         }
         watchdog(true)
+        if (intent?.action == ACTION_STOP_RING) {
+            ringer.stop()
+            return START_STICKY
+        }
         val c = connector
         if (intent?.action == ACTION_WATCHDOG && c != null && host.fingerprint == connectedTo) {
             checkHealth(c)
@@ -165,7 +201,10 @@ class SynqService : Service(), Connector.Listener {
             getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
             getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(usableCallback)
             unregisterReceiver(screenOn)
+            unregisterReceiver(batteryReceiver)
+            ringer.stop()
         }
+        io.shutdown()
         connector?.stop()
         connector = null
         main.post { LinkState.set(if (Store(this).host == null) "Not paired" else "Stopped", false) }
@@ -181,6 +220,10 @@ class SynqService : Service(), Connector.Listener {
         rememberAddress(address)
         if (retryLock.isHeld) retryLock.release()
         setState("Connected to $hostName", true)
+        // The state the host expects after the hellos (PROTOCOL.md 7.1). This runs on the
+        // connector thread before it reads, so these go out before anything else.
+        battery?.let { connector?.send(it) }
+        if (ringer.ringing) connector?.send(Message.Ring(true))
     }
 
     /** Puts the address that worked first, so a Mac whose IP changed is found directly next time. */
@@ -194,7 +237,10 @@ class SynqService : Service(), Connector.Listener {
     }
 
     override fun onMessage(message: Message) {
-        Log.d(TAG, "message ${message::class.simpleName}")  // features arrive in later steps
+        when (message) {
+            is Message.Ring -> main.post { if (message.on) ringer.start() else ringer.stop() }
+            else -> Log.d(TAG, "message ${message::class.simpleName}")  // features arrive in later steps
+        }
     }
 
     override fun onLog(line: String) = EventLog.add(line)
@@ -273,6 +319,7 @@ class SynqService : Service(), Connector.Listener {
         private const val CHANNEL = "link"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_WATCHDOG = "dev.synq.app.WATCHDOG"
+        const val ACTION_STOP_RING = "dev.synq.app.STOP_RING"
         private const val WATCHDOG_MS = 10 * 60_000L
         private const val STALE_MS = 7 * 60_000L
 
