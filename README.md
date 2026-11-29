@@ -1,3 +1,5 @@
+<p align="center"><img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="synq icon"></p>
+
 # synq
 
 A small Android ↔ macOS companion. Your phone and your Mac talk directly over your own
@@ -11,6 +13,13 @@ network: no accounts, no cloud, no server of ours.
   away on the phone too (and the other way round). Choose which apps show.
 - **Phone battery** in the Mac's menu bar.
 - **Ring the phone** from the Mac, even when it is on silent.
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Connected, on the local network">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="Settings, light theme">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Not paired yet">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="Confirming the Mac when pairing">
+</p>
 
 Status: works on the author's devices (realme GT 2 Pro, Android 15; macOS 26). Early.
 
