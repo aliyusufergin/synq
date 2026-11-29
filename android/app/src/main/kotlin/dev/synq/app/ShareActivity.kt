@@ -21,6 +21,7 @@ class ShareActivity : Activity() {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         when {
             Store(this).host == null -> Toast.makeText(this, "Pair synq with your Mac first", Toast.LENGTH_LONG).show()
+            Store(this).paused -> Toast.makeText(this, "synq is paused. Resume it in the app.", Toast.LENGTH_LONG).show()
             !LinkState.connected -> Toast.makeText(this, "synq isn't connected to your Mac", Toast.LENGTH_LONG).show()
             uris.isNotEmpty() || text != null -> {
                 val forward = Intent(this, SynqService::class.java).setAction(SynqService.ACTION_SHARE)

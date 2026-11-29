@@ -193,7 +193,7 @@ class SynqService : Service(), Connector.Listener {
             return START_NOT_STICKY
         }
         val host = Store(this).host
-        if (host == null || !foreground) {
+        if (host == null || !foreground || Store(this).paused) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -255,7 +255,7 @@ class SynqService : Service(), Connector.Listener {
         connector = null
         io.shutdown()
         transfers.shutdown()
-        main.post { LinkState.set(if (Store(this).host == null) "Not paired" else "Stopped", false) }
+        main.post { LinkState.set(Store(this).let { if (it.host == null) "Not paired" else if (it.paused) "Paused" else "Stopped" }, false) }
         super.onDestroy()
     }
 
@@ -428,8 +428,16 @@ class SynqService : Service(), Connector.Listener {
         private const val STALE_MS = 7 * 60_000L
         private const val PROBE_TIMEOUT_MS = 30_000L
 
+        /** Starts the service unless the user paused synq. */
         fun start(context: Context) {
+            if (Store(context).paused) return
             context.startForegroundService(Intent(context, SynqService::class.java))
+        }
+
+        /** Pause (stop connecting, drop the notification) or resume. */
+        fun setPaused(context: Context, paused: Boolean) {
+            Store(context).paused = paused
+            if (paused) stop(context) else start(context)
         }
 
         /** Call after deleting the host from the Store: tells the Mac if connected, then stops. */

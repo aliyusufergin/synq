@@ -75,6 +75,16 @@ class Store(context: Context) {
         get() = prefs.getString("host.manual", null)
         set(v) { prefs.edit().apply { if (v.isNullOrBlank()) remove("host.manual") else putString("host.manual", v.trim()) }.apply() }
 
+    /** The user paused synq: the service doesn't run, so nothing connects or retries. */
+    var paused: Boolean
+        get() = prefs.getBoolean("paused", false)
+        set(v) { prefs.edit().putBoolean("paused", v).apply() }
+
+    /** The user said they changed the phone maker's own battery setting (it can't be read). */
+    var vendorStepDone: Boolean
+        get() = prefs.getBoolean("setup.vendor", false)
+        set(v) { prefs.edit().putBoolean("setup.vendor", v).apply() }
+
     var host: Pairing.Host?
         get() {
             val fp = prefs.getString("host.fp", null) ?: return null

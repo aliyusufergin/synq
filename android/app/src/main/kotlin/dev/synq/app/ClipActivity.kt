@@ -34,6 +34,7 @@ class ClipActivity : Activity() {
         done = true
         val problem = when {
             Store(this).host == null -> "Pair synq with your Mac first"
+            Store(this).paused -> "synq is paused. Resume it in the app."
             !LinkState.connected -> "synq isn't connected to your Mac"
             text.isNullOrEmpty() -> "Nothing to send: the clipboard is empty"
             else -> null

@@ -58,6 +58,11 @@ class MainActivity : Activity() {
     private lateinit var notifPerm: Perm
     private lateinit var bgPerm: Perm
     private lateinit var alertsPerm: Perm
+    private lateinit var vendorPerm: Perm
+    private lateinit var vendorUndo: View
+    private lateinit var vendorDone: View
+    private lateinit var pauseButton: View
+    private lateinit var resumeButton: View
     private lateinit var allSetDetail: TextView
     private lateinit var allSetRow: View
     private lateinit var tabBar: View
@@ -138,6 +143,12 @@ class MainActivity : Activity() {
                 bottomMargin = ui.dp(12)
             })
             addView(heroTitle, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            pauseButton = ui.pill("Pause", Ui.Kind.SOFT, small = true) { SynqService.setPaused(this@MainActivity, true); render() }
+            resumeButton = ui.pill("Resume", Ui.Kind.ACCENT, small = true) { SynqService.setPaused(this@MainActivity, false); render() }
+            for (b in listOf(pauseButton, resumeButton)) addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = ui.dp(12)
+            })
         }
     }
 
@@ -201,15 +212,19 @@ class MainActivity : Activity() {
     }
 
     /** One permission in the setup card: a mark, its name and state, Allow, and why on tap. */
-    private inner class Perm(title: String, body: String, hint: String?, val optional: Boolean = false, allow: () -> Unit) {
+    private inner class Perm(
+        title: String, body: String, hint: String?, val optional: Boolean = false,
+        action: String = "Allow", private val doneWord: String = "Allowed", extra: View? = null, allow: () -> Unit,
+    ) {
         val mark = ui.label(size = 13f, weight = 600).apply { gravity = Gravity.CENTER }
         val state = ui.label(size = 12f, color = ui.secondary)
-        val allowButton = ui.pill("Allow", Ui.Kind.ACCENT, small = true) { allow() }
+        val allowButton = ui.pill(action, Ui.Kind.ACCENT, small = true) { allow() }
         val explain = ui.column(6).apply {
             background = ui.rounded(ui.soft, 14)
             setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
             addView(ui.label(body, 13f, ui.secondary))
             if (hint != null) addView(ui.label(hint, 13f))
+            if (extra != null) addView(extra)
             visibility = View.GONE
         }
         private var granted = false
@@ -223,14 +238,16 @@ class MainActivity : Activity() {
                     isClickable = true
                     addView(ui.label(title, 15f, weight = 500))
                     addView(state)
-                    setOnClickListener {
-                        explain.visibility = if (explain.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                        show(granted)
-                    }
+                    setOnClickListener { toggle() }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(allowButton)
             })
             addView(explain, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(40) })
+        }
+
+        fun toggle() {
+            explain.visibility = if (explain.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            show(granted)
         }
 
         fun show(granted: Boolean) {
@@ -239,7 +256,7 @@ class MainActivity : Activity() {
             mark.setTextColor(if (granted) ui.background else if (optional) ui.secondary else ui.accentText)
             mark.background = if (granted) ui.oval(ui.text) else ui.oval(0, if (optional) 1 else 2, if (optional) ui.faint else ui.accent)
             val open = explain.visibility == View.VISIBLE
-            state.text = SpannableStringBuilder(if (granted) "Allowed · " else if (optional) "Optional · " else "Needed · ")
+            state.text = SpannableStringBuilder(if (granted) "$doneWord · " else if (optional) "Optional · " else "Needed · ")
                 .append(if (open) "hide" else "why?", UnderlineSpan(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             allowButton.visibility = if (granted) View.GONE else View.VISIBLE
         }
@@ -262,9 +279,32 @@ class MainActivity : Activity() {
             null,
             optional = true,
         ) { openAppNotificationSettings() }
+        val brand = Build.MANUFACTURER.lowercase()
+        vendorUndo = ui.pill("Mark as not done", Ui.Kind.OUTLINE, small = true) { Store(this).vendorStepDone = false; render() }
+        vendorPerm = Perm(
+            "${BRAND_NAMES[brand] ?: Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} battery settings",
+            "Some phone makers stop background apps on their own, whatever Android's setting above says. " +
+                "synq can't see this setting, so mark it done once you've checked it.",
+            VENDOR_STEPS[brand],
+            optional = brand !in VENDOR_STEPS,
+            action = "Show how",
+            doneWord = "Done",
+            extra = ui.column(8).apply {
+                addView(ui.row(8).apply {
+                    addView(ui.pill("App settings", Ui.Kind.OUTLINE, small = true) { openAppSettings() })
+                    addView(ui.pill("Guide ↗", Ui.Kind.OUTLINE, small = true) {
+                        // Don't Kill My App keeps current steps per brand; unknown brands get its overview.
+                        val page = if (brand in VENDOR_STEPS) brand else ""
+                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com/$page"))) } catch (_: Exception) {}
+                    })
+                })
+                vendorDone = ui.pill("Done", Ui.Kind.ACCENT, small = true) { Store(this@MainActivity).vendorStepDone = true; vendorPerm.toggle(); render() }
+                for (b in listOf(vendorDone, vendorUndo)) addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            },
+        ) { vendorPerm.toggle() }
         setupCount = ui.label(size = 13f, color = ui.secondary)
         setupHide = ui.pill("Hide", Ui.Kind.SOFT, small = true) { setupOpen = false; render() }
-        setupBars = List(2) { View(this) }
+        setupBars = List(3) { View(this) }
         setupCard = ui.card().apply {
             setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
             showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
@@ -277,6 +317,7 @@ class MainActivity : Activity() {
             addView(ui.row(6).apply { setupBars.forEach { addView(it, LinearLayout.LayoutParams(0, ui.dp(6), 1f)) } })
             addView(notifPerm.view)
             addView(bgPerm.view)
+            addView(vendorPerm.view)
             addView(alertsPerm.view)
         }
         return setupCard
@@ -385,10 +426,6 @@ class MainActivity : Activity() {
                 }
             }
             rows += settingRow("Mac address over VPN", null, manualValue) { editManualAddress() }
-            // The phone maker's own battery manager can't be read; its steps stay reachable here.
-            VENDOR_STEPS[Build.MANUFACTURER.lowercase()]?.let { steps ->
-                rows += settingRow("Stay connected with the screen off", steps, ui.label("↗", 15f, ui.secondary)) { openAppSettings() }
-            }
             rows += ui.row().apply {
                 minimumHeight = ui.dp(52)
                 background = ui.pressable(null, 12)
@@ -447,7 +484,9 @@ class MainActivity : Activity() {
         val host = store.host
         val connected = host != null && LinkState.connected
         val text = LinkState.text
+        val paused = host != null && store.paused
         when {
+            paused -> hero("Paused", ui.faint, "", DotMatrix.Picture.OFF, "Paused", "Not connecting to ${host!!.name}")
             host == null && pairingWith != null -> hero("Pairing", ui.accent, "", DotMatrix.Picture.APART, "Pairing…", "with $pairingWith")
             host == null -> hero("Not paired", ui.faint, "", DotMatrix.Picture.APART, "Not paired", "Pair with your Mac")
             connected -> hero(if (LinkState.address?.let { routedThroughVpn(this, it) } == true) "Via VPN" else "Local network", ui.accent, "encrypted", DotMatrix.Picture.ON, "Connected", "to ${host.name}")
@@ -459,21 +498,33 @@ class MainActivity : Activity() {
 
         // Tips only once the Mac has been out of reach for a while, not during a quick reconnect.
         val waited = SystemClock.elapsedRealtime() - LinkState.since
-        reachCard.visibility = if (paired && !connected && waited >= REACH_TIPS_AFTER_MS) View.VISIBLE else View.GONE
-        if (paired && !connected && waited < REACH_TIPS_AFTER_MS) main.postDelayed(rerender, REACH_TIPS_AFTER_MS - waited)
+        pauseButton.visibility = if (paired && !paused) View.VISIBLE else View.GONE
+        resumeButton.visibility = if (paused) View.VISIBLE else View.GONE
+        reachCard.visibility = if (paired && !paused && !connected && waited >= REACH_TIPS_AFTER_MS) View.VISIBLE else View.GONE
+        if (paired && !paused && !connected && waited < REACH_TIPS_AFTER_MS) main.postDelayed(rerender, REACH_TIPS_AFTER_MS - waited)
 
         val notifs = NotifListener.hasAccess(this)
         val exempt = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-        val allowed = listOf(notifs, exempt).count { it }
+        val vendor = store.vendorStepDone
+        val steps = if (vendorPerm.optional) listOf(notifs, exempt) else listOf(notifs, exempt, vendor)
+        val allowed = steps.count { it }
         val alerts = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
         notifPerm.show(notifs)
         bgPerm.show(exempt)
+        vendorPerm.show(vendor)
+        vendorUndo.visibility = if (vendor) View.VISIBLE else View.GONE
+        vendorDone.visibility = if (vendor) View.GONE else View.VISIBLE
+        // Optional items are listed only while not done.
+        vendorPerm.view.visibility = if (vendorPerm.optional && vendor) View.GONE else View.VISIBLE
         alertsPerm.show(alerts)
-        alertsPerm.view.visibility = if (alerts) View.GONE else View.VISIBLE  // optional: only listed while off
-        allSetDetail.text = if (alerts) "Both permissions allowed" else "Alerts from the Mac are off"
-        setupCount.text = "$allowed of 2 allowed"
-        setupBars.forEachIndexed { i, v -> v.background = ui.rounded(if (i < allowed) ui.text else ui.track, 3) }
-        val allSet = allowed == 2
+        alertsPerm.view.visibility = if (alerts) View.GONE else View.VISIBLE
+        allSetDetail.text = if (alerts) "Everything synq needs is on" else "Alerts from the Mac are off"
+        setupCount.text = "$allowed of ${steps.size} done"
+        setupBars.forEachIndexed { i, v ->
+            v.visibility = if (i < steps.size) View.VISIBLE else View.GONE
+            v.background = ui.rounded(if (i < allowed) ui.text else ui.track, 3)
+        }
+        val allSet = allowed == steps.size
         setupCard.visibility = if (paired && (!allSet || setupOpen)) View.VISIBLE else View.GONE
         setupHide.visibility = if (allSet) View.VISIBLE else View.GONE
         allSetRow.visibility = if (paired && allSet && !setupOpen) View.VISIBLE else View.GONE
@@ -613,10 +664,11 @@ class MainActivity : Activity() {
             .setTitle("Unpair ${host.name}?")
             .setMessage(
                 if (LinkState.connected) "${host.name} will forget this phone too. To connect again you will need to pair with a new code."
-                else "${host.name} isn't reachable right now, so it will keep this phone in its list. Remove it there too: synq menu → Paired Phones → Unpair.\n\nTo connect again you will need to pair with a new code.",
+                else "${host.name} isn't reachable right now, so it will keep this phone in its list. Remove it there too: synq menu → Paired Phones → Unpair this phone.\n\nTo connect again you will need to pair with a new code.",
             )
             .setPositiveButton("Unpair") { _, _ ->
                 Store(this).updateHost { null }
+                Store(this).paused = false  // a new pairing starts connected
                 SynqService.unpair(this)
                 tab = null
                 setupOpen = false
@@ -662,6 +714,7 @@ class MainActivity : Activity() {
             "xiaomi" to "In synq's app settings turn on \"Autostart\" and set \"Battery saver\" to \"No restrictions\".",
             "samsung" to "In synq's app settings open \"Battery\" and choose \"Unrestricted\".",
         )
+        private val BRAND_NAMES = mapOf("realme" to "realme", "oppo" to "OPPO", "oneplus" to "OnePlus", "xiaomi" to "Xiaomi", "samsung" to "Samsung")
         private const val SCAN = 1
         private const val PERMISSIONS = 2
         private const val REACH_TIPS_AFTER_MS = 10_000L

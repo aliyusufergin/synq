@@ -77,10 +77,11 @@ The synq screen on the phone lists what is still missing:
   try again.
 - **Run in the background** (battery optimization exemption), so the connection survives with
   the screen off.
-- Some phone makers stop background apps on their own. synq's screen shows the steps for
-  realme, OPPO, OnePlus, Xiaomi and Samsung (for realme: synq's app settings → Battery usage →
-  **Allow background activity**, and **Allow auto launch** if present). On other brands, look for
-  similar settings.
+- **<Brand> battery settings**: some phone makers stop background apps on their own. synq
+  can't read this setting, so the Setup item shows the steps (for realme, OPPO, OnePlus, Xiaomi
+  and Samsung; for realme: synq's app settings → Battery usage → **Allow background activity**,
+  and **Allow auto launch** if present), a link to [Don't Kill My App](https://dontkillmyapp.com)
+  for your brand, and **Done** to mark it once you've checked. On other brands it is optional.
 
 synq keeps one connection open with very little traffic: the Mac checks it every 5 minutes, the
 phone only answers.
@@ -99,6 +100,8 @@ On the Mac, everything is in the menu bar menu:
 
 On the phone:
 
+- **Pause** on the status card: synq stops connecting and its notification goes away until you
+  tap **Resume** (also across restarts).
 - **Share → synq: send to Mac** from any app: files, links (opened on the Mac) and text.
 - **Quick Settings tile "Send clipboard"**: add it with the pencil in Quick Settings; one tap
   puts the phone's clipboard on the Mac's.
