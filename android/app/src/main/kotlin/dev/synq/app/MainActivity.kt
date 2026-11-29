@@ -57,6 +57,8 @@ class MainActivity : Activity() {
     private lateinit var setupBars: List<View>
     private lateinit var notifPerm: Perm
     private lateinit var bgPerm: Perm
+    private lateinit var alertsPerm: Perm
+    private lateinit var allSetDetail: TextView
     private lateinit var allSetRow: View
     private lateinit var tabBar: View
     private lateinit var tabViews: List<TextView>
@@ -119,7 +121,7 @@ class MainActivity : Activity() {
         dots = DotMatrix(this, ui)
         heroTitle = ui.label(size = 28f, weight = 600).apply {
             gravity = Gravity.CENTER
-            letterSpacing = -0.015f
+            letterSpacing = -0.03f
             setLineSpacing(0f, 1.0f)
         }
         return ui.card(ui.hero, 28).apply {
@@ -164,7 +166,7 @@ class MainActivity : Activity() {
             showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
             dividerDrawable = GradientDrawable().apply { setSize(0, ui.dp(14)) }
             addView(ui.label("Pair with your Mac", 16f, weight = 600))
-            addView(numbered("1", SpannableStringBuilder("On your Mac, click synq in the menu bar and choose ").append("Pair a Phone…", android.text.style.StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)))
+            addView(numbered("1", SpannableStringBuilder("On your Mac, click synq in the menu bar and choose ").append("Pair a Phone…", android.text.style.TypefaceSpan(ui.font(600)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)))
             addView(numbered("2", "Scan the code it shows."))
             addView(scan)
             addView(ui.pill("Paste pairing link", Ui.Kind.OUTLINE) { pasteLink() })
@@ -199,7 +201,7 @@ class MainActivity : Activity() {
     }
 
     /** One permission in the setup card: a mark, its name and state, Allow, and why on tap. */
-    private inner class Perm(title: String, body: String, hint: String?, allow: () -> Unit) {
+    private inner class Perm(title: String, body: String, hint: String?, val optional: Boolean = false, allow: () -> Unit) {
         val mark = ui.label(size = 13f, weight = 600).apply { gravity = Gravity.CENTER }
         val state = ui.label(size = 12f, color = ui.secondary)
         val allowButton = ui.pill("Allow", Ui.Kind.ACCENT, small = true) { allow() }
@@ -233,11 +235,11 @@ class MainActivity : Activity() {
 
         fun show(granted: Boolean) {
             this.granted = granted
-            mark.text = if (granted) "✓" else "!"
-            mark.setTextColor(if (granted) ui.background else ui.accentText)
-            mark.background = if (granted) ui.oval(ui.text) else ui.oval(0, 2, ui.accent)
+            mark.text = if (granted) "✓" else if (optional) "–" else "!"
+            mark.setTextColor(if (granted) ui.background else if (optional) ui.secondary else ui.accentText)
+            mark.background = if (granted) ui.oval(ui.text) else ui.oval(0, if (optional) 1 else 2, if (optional) ui.faint else ui.accent)
             val open = explain.visibility == View.VISIBLE
-            state.text = SpannableStringBuilder(if (granted) "Allowed · " else "Needed · ")
+            state.text = SpannableStringBuilder(if (granted) "Allowed · " else if (optional) "Optional · " else "Needed · ")
                 .append(if (open) "hide" else "why?", UnderlineSpan(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             allowButton.visibility = if (granted) View.GONE else View.VISIBLE
         }
@@ -254,6 +256,12 @@ class MainActivity : Activity() {
             "Keeps the connection to your Mac while the screen is off.",
             null,
         ) { requestBatteryExemption() }
+        alertsPerm = Perm(
+            "synq's own notifications",
+            "Tell you when a link or file arrives from your Mac. Without them those still arrive, silently.",
+            null,
+            optional = true,
+        ) { openAppNotificationSettings() }
         setupCount = ui.label(size = 13f, color = ui.secondary)
         setupHide = ui.pill("Hide", Ui.Kind.SOFT, small = true) { setupOpen = false; render() }
         setupBars = List(2) { View(this) }
@@ -269,6 +277,7 @@ class MainActivity : Activity() {
             addView(ui.row(6).apply { setupBars.forEach { addView(it, LinearLayout.LayoutParams(0, ui.dp(6), 1f)) } })
             addView(notifPerm.view)
             addView(bgPerm.view)
+            addView(alertsPerm.view)
         }
         return setupCard
     }
@@ -282,7 +291,8 @@ class MainActivity : Activity() {
             addView(ui.label("✓", 13f, ui.background).apply { gravity = Gravity.CENTER; background = ui.oval(ui.text) }, ui.dp(28), ui.dp(28))
             addView(ui.column().apply {
                 addView(ui.label("All set", 15f, weight = 600))
-                addView(ui.label("Both permissions allowed", 12f, ui.secondary))
+                allSetDetail = ui.label(size = 12f, color = ui.secondary)
+                addView(allSetDetail)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(ui.label("›", 18f, ui.secondary))
             setOnClickListener { setupOpen = true; render() }
@@ -455,8 +465,12 @@ class MainActivity : Activity() {
         val notifs = NotifListener.hasAccess(this)
         val exempt = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         val allowed = listOf(notifs, exempt).count { it }
+        val alerts = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
         notifPerm.show(notifs)
         bgPerm.show(exempt)
+        alertsPerm.show(alerts)
+        alertsPerm.view.visibility = if (alerts) View.GONE else View.VISIBLE  // optional: only listed while off
+        allSetDetail.text = if (alerts) "Both permissions allowed" else "Alerts from the Mac are off"
         setupCount.text = "$allowed of 2 allowed"
         setupBars.forEachIndexed { i, v -> v.background = ui.rounded(if (i < allowed) ui.text else ui.track, 3) }
         val allSet = allowed == 2
@@ -484,6 +498,10 @@ class MainActivity : Activity() {
         val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
             .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, me.flattenToString())
         startActivity(if (Build.VERSION.SDK_INT >= 30) detail else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+
+    private fun openAppNotificationSettings() {
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
     }
 
     private fun openAppSettings() {
@@ -527,10 +545,16 @@ class MainActivity : Activity() {
     private fun showPairSheet(uri: PairingUri) {
         val name = uri.name ?: "this Mac"
         val dialog = Dialog(this)
-        fun info(label: String, value: String) = ui.column(2).apply {
-            setPadding(0, ui.dp(10), 0, ui.dp(10))
-            addView(ui.label(label, 12f, ui.secondary))
-            addView(ui.label(value, 13f).apply { typeface = Typeface.MONOSPACE; setTextIsSelectable(true) })
+        fun info(label: String, value: String) = ui.row(16).apply {
+            gravity = Gravity.TOP
+            minimumHeight = ui.dp(40)
+            setPadding(0, ui.dp(11), 0, ui.dp(11))
+            addView(ui.label(label, 13f, ui.secondary))
+            addView(ui.label(value, 13f).apply {
+                typeface = ui.font(500, mono = true)
+                gravity = Gravity.END
+                setTextIsSelectable(true)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         val sheet = ui.column(14).apply {
             background = GradientDrawable().apply {

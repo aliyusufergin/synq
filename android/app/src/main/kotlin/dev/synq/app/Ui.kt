@@ -82,11 +82,25 @@ class Ui(private val context: Context) {
 
     fun card(color: Int = card, radius: Int = 24) = column().apply { background = rounded(color, radius) }
 
+    private val faces = HashMap<String, Typeface>()
+
+    /** Inter Tight (or JetBrains Mono for addresses and keys) at [weight], from the bundled variable fonts. */
+    fun font(weight: Int, mono: Boolean = false): Typeface = faces.getOrPut("$mono/$weight") {
+        try {
+            Typeface.Builder(context.assets, if (mono) "fonts/JetBrainsMono.ttf" else "fonts/InterTight.ttf")
+                .setFontVariationSettings("'wght' $weight")
+                .setWeight(weight)
+                .build()
+        } catch (e: Exception) {
+            Typeface.create(if (mono) Typeface.MONOSPACE else Typeface.DEFAULT, weight, false)
+        }
+    }
+
     fun label(s: CharSequence = "", size: Float = 15f, color: Int = text, weight: Int = 400) = TextView(context).apply {
         text = s
         textSize = size
         setTextColor(color)
-        typeface = Typeface.create(Typeface.DEFAULT, weight, false)
+        typeface = font(weight)
         setLineSpacing(0f, 1.15f)
     }
 

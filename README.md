@@ -141,4 +141,6 @@ the Mac's VPN address was already in the QR code.
 ## License
 
 MIT, see [LICENSE](LICENSE). QR scanning uses [ZXing](https://github.com/zxing/zxing) core
-(Apache 2.0).
+(Apache 2.0). The Android app bundles the fonts [Inter Tight](https://github.com/rsms/inter-tight)
+and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (SIL Open Font License 1.1; the
+licences sit next to the fonts in `android/app/src/main/assets/fonts`).

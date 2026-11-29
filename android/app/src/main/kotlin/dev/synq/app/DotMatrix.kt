@@ -53,13 +53,13 @@ class DotMatrix(context: Context, private val ui: Ui) : View(context) {
     }
 
     private fun rings() {
-        cols = 19
-        rows = 9
-        big = ui.dpf(9f)
+        cols = 24
+        rows = 11
+        big = ui.dpf(8f)
         cells = IntArray(cols * rows)
         for (y in 0 until rows) for (x in 0 until cols) {
-            val left = abs(hypot(x - 4.5, y - 4.0) - 3.3) < 0.7
-            val right = abs(hypot(x - 14.5, y - 4.0) - 3.3) < 0.7
+            val left = abs(hypot(x - 5.5, y - 5.0) - 4.3) < 0.6
+            val right = abs(hypot(x - 17.5, y - 5.0) - 4.3) < 0.6
             if (left) cells[y * cols + x] = ui.text
             if (right) cells[y * cols + x] = ui.accent
         }
