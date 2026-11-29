@@ -40,10 +40,17 @@ network: no accounts, no cloud, no server of ours.
 ## Install
 
 - **Mac:** download `synq-<version>.dmg` from
-  [Releases](https://github.com/aliyusufergin/synq/releases), open it and drag synq to
-  Applications. It is signed but not notarized, so the first time macOS refuses to open it: open
-  **System Settings → Privacy & Security**, scroll down to the message about synq and click
-  **Open Anyway**. Requires macOS 26 or later (Apple silicon or Intel).
+  [Releases](https://github.com/aliyusufergin/synq/releases), open it, drag synq to
+  Applications and open it from there. Requires macOS 26 or later (Apple silicon or Intel).
+  synq is signed but not notarized (that takes a paid Apple account), so the first time macOS
+  says **"synq" Not Opened**:
+  1. Click **Done** (not Move to Trash).
+  2. Open **System Settings → Privacy & Security** and scroll down to **Security**: next to
+     *"synq" was blocked to protect your Mac*, click **Open Anyway** (and enter your
+     password or use Touch ID if asked).
+  3. In the **Open "synq"?** window, click **Open Anyway**.
+
+  This is needed once; updates install without it.
 - **Android:** download `synq-<version>.apk` from the same release and open it on the phone
   (allow installing from your browser or file manager when asked). Android 10 or later. Its
   signing key's SHA-256 is
