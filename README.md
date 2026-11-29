@@ -66,7 +66,9 @@ second launch it asks whether to check automatically, and the menu has **Check f
 an on/off switch. A check downloads `appcast.xml` from this repository's latest GitHub release, a plain
 request that says only which synq version asks; each update must carry synq's signature. Versions before 0.1.4 need one
 manual update from the .dmg. The Android app updates through F-Droid once it's there; until then,
-install the new APK from Releases over the old one.
+install the new APK from Releases over the old one, or add
+`https://github.com/aliyusufergin/synq` to [Obtainium](https://obtainium.imranr.dev) to get
+new releases automatically.
 
 ## Pair
 
