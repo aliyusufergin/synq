@@ -67,6 +67,14 @@ class Store(context: Context) {
         get() = prefs.getBoolean("clip.sensitive", false)
         set(v) { prefs.edit().putBoolean("clip.sensitive", v).apply() }
 
+    /**
+     * An address the user typed for reaching the Mac through their own VPN (Tailscale IP or name,
+     * optionally with ":port"). Always dialed alongside the remembered ones, never replaced by them.
+     */
+    var manualAddress: String?
+        get() = prefs.getString("host.manual", null)
+        set(v) { prefs.edit().apply { if (v.isNullOrBlank()) remove("host.manual") else putString("host.manual", v.trim()) }.apply() }
+
     var host: Pairing.Host?
         get() {
             val fp = prefs.getString("host.fp", null) ?: return null

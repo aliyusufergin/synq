@@ -194,7 +194,7 @@ class SynqService : Service(), Connector.Listener {
             connector = Connector(
                 identity = identity,
                 hostFingerprint = host.fingerprint,
-                addresses = { Store(this).host?.let { h -> h.addresses.map { InetSocketAddress(it, h.port) } } ?: emptyList() },
+                addresses = { addresses() },
                 discover = { Discovery.find(this).also { EventLog.add("discovered ${it.size} host(s)") } },
                 deviceName = Store.deviceName(this),
                 listener = this,
@@ -239,6 +239,14 @@ class SynqService : Service(), Connector.Listener {
         battery?.let { connector?.send(it) }
         if (ringer.ringing) connector?.send(Message.Ring(true))
         NotifListener.instance?.snapshot()?.forEach { connector?.send(it) }
+    }
+
+    /** Remembered addresses, then the one the user typed (connector thread: names resolve here). */
+    private fun addresses(): List<InetSocketAddress> {
+        val store = Store(this)
+        val h = store.host ?: return emptyList()
+        val manual = store.manualAddress?.let { parseAddress(it, h.port) }
+        return (h.addresses.map { InetSocketAddress(it, h.port) } + listOfNotNull(manual)).distinct()
     }
 
     /** Puts the address that worked first, so a Mac whose IP changed is found directly next time. */
@@ -352,6 +360,22 @@ class SynqService : Service(), Connector.Listener {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_WATCHDOG = "dev.synq.app.WATCHDOG"
         const val ACTION_STOP_RING = "dev.synq.app.STOP_RING"
+        /**
+         * "ip", "ip:port", "[v6]:port" or a bare IPv6 address; null otherwise. IP literals only:
+         * a name lookup on every attempt would delay connecting on the home Wi-Fi.
+         */
+        fun parseAddress(text: String, defaultPort: Int): InetSocketAddress? {
+            val t = text.trim()
+            val (host, port) = when {
+                t.startsWith("[") -> t.substringAfter('[').substringBefore(']') to t.substringAfter("]:", "").toIntOrNull()
+                t.count { it == ':' } == 1 -> t.substringBefore(':') to t.substringAfter(':').toIntOrNull()
+                else -> t to null
+            }
+            val literal = host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) || (host.contains(':') && host.all { it.isLetterOrDigit() || it == ':' || it == '.' || it == '%' })
+            if (!literal || port != null && port !in 1..65535) return null
+            return try { InetSocketAddress(host, port ?: defaultPort) } catch (e: Exception) { null }
+        }
+
         const val ACTION_SHARE = "dev.synq.app.SHARE"
         /** With [ACTION_SHARE] text: always send as `clip`, even a link. */
         const val EXTRA_AS_CLIP = "dev.synq.app.AS_CLIP"

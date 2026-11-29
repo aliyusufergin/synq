@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var appSettings: Button
     private lateinit var sensitive: Switch
     private lateinit var notifAccess: Button
+    private lateinit var manual: Button
     private val onState = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +57,7 @@ class MainActivity : Activity() {
                 startActivity(if (Build.VERSION.SDK_INT >= 30) detail else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
         }
+        manual = Button(this).apply { setOnClickListener { editManualAddress() } }
         sensitive = Switch(this).apply {
             text = "Hide text from the Mac from the keyboard's clipboard suggestions and history"
             isChecked = Store(this@MainActivity).sensitiveClips
@@ -66,7 +68,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 96, 48, 48)
             addView(TextView(context).apply { text = "synq"; textSize = 32f; setPadding(0, 0, 0, 24) })
-            for (v in listOf(status, scan, paste, unpair, sensitive, setup, notifAccess, battery, appSettings)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            for (v in listOf(status, scan, paste, unpair, manual, sensitive, setup, notifAccess, battery, appSettings)) addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         })
         requestPermissionsOnce()
         if (Store(this).host != null) SynqService.start(this)
@@ -106,6 +108,8 @@ class MainActivity : Activity() {
         paste.visibility = scan.visibility
         unpair.visibility = if (host == null) Button.GONE else Button.VISIBLE
         if (host != null) unpair.text = "Unpair ${host.name}"
+        manual.visibility = if (host != null) Button.VISIBLE else Button.GONE
+        manual.text = Store(this).manualAddress?.let { "Mac address over VPN: $it" } ?: "Add the Mac's VPN address (e.g. Tailscale)"
         sensitive.visibility = if (host != null && Build.VERSION.SDK_INT >= 33) Switch.VISIBLE else Switch.GONE
         renderSetup(host != null)
     }
@@ -198,6 +202,29 @@ class MainActivity : Activity() {
                 SynqService.stop(this)
                 LinkState.set("Not paired", false)
             }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** For reaching the Mac away from home through the user's own VPN; discovery can't find it there. */
+    private fun editManualAddress() {
+        val input = android.widget.EditText(this).apply {
+            hint = "100.x.y.z"
+            setText(Store(this@MainActivity).manualAddress.orEmpty())
+            isSingleLine = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Mac address over VPN")
+            .setMessage("The Mac's address in your VPN, such as its Tailscale IP. synq also tries it when the Mac isn't on the same Wi-Fi.")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isNotEmpty() && SynqService.parseAddress(text, 47474) == null) return@setPositiveButton toastDialog("Enter an IP address, such as 100.101.102.103")
+                Store(this).manualAddress = text
+                render()
+                SynqService.start(this)
+            }
+            .setNeutralButton("Remove") { _, _ -> Store(this).manualAddress = null; render() }
             .setNegativeButton("Cancel", null)
             .show()
     }
