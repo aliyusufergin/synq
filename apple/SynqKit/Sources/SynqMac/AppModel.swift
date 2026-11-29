@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import UserNotifications
 import OSLog
+import ServiceManagement
 import SynqHost
 import SynqProtocol
 
@@ -81,8 +82,25 @@ final class AppModel {
         }
     }
 
+    /// Open at login. On by default: synq is only useful while it runs. Turned on once at first
+    /// launch; after that it follows the menu toggle (and System Settings → Login Items).
+    private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
+
+    func setOpensAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            log.error("login item: \(error, privacy: .public)")
+        }
+        opensAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
     func start() {
         guard host == nil else { return }
+        if !UserDefaults.standard.bool(forKey: "loginItemOffered") {
+            UserDefaults.standard.set(true, forKey: "loginItemOffered")
+            setOpensAtLogin(true)
+        }
         let center = UNUserNotificationCenter.current()
         center.delegate = notificationDelegate
         notificationDelegate.onPhoneClosed = { [weak self] id, fp, key in
