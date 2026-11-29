@@ -216,10 +216,11 @@ class SynqService : Service(), Connector.Listener {
             unregisterReceiver(batteryReceiver)
             ringer.stop()
         }
-        io.shutdown()
-        transfers.shutdown()
+        // The connector first: a message arriving now must not reach a stopped executor.
         connector?.stop()
         connector = null
+        io.shutdown()
+        transfers.shutdown()
         main.post { LinkState.set(if (Store(this).host == null) "Not paired" else "Stopped", false) }
         super.onDestroy()
     }

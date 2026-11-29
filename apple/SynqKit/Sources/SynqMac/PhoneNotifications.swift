@@ -16,8 +16,9 @@ final class PhoneNotifications {
     @ObservationIgnored private var shown: [String: Shown] = [:]
     /// After a reconnect, the ones the phone has not resent yet; whatever is left is gone.
     @ObservationIgnored private var unconfirmed: [String: Set<String>] = [:]
-    /// Dismissed on the Mac while the phone was away, sent when it is back.
-    @ObservationIgnored private var dismissedAway: [String: Set<String>] = [:]
+    /// Dismissed on the Mac while the phone was away: key -> signature, per phone. When the phone
+    /// resends the same notification it is closed there; a newer one under the same key is not.
+    @ObservationIgnored private var dismissedAway: [String: [String: String]] = [:]
 
     /// Show phone notifications at all.
     var enabled = Storage.notificationsEnabled {
@@ -49,26 +50,30 @@ final class PhoneNotifications {
     }
 
     /// The phone is connected again: it resends what it still shows right after the hellos.
-    func connected(_ fp: String, send: (Message) -> Void) {
-        for key in dismissedAway.removeValue(forKey: fp) ?? [] { send(.notifDismiss(key: key)) }
+    func connected(_ fp: String) {
         let prefix = Self.id(fp, "")
         unconfirmed[fp] = Set(shown.keys.filter { $0.hasPrefix(prefix) })
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
-            guard let self, let left = self.unconfirmed.removeValue(forKey: fp) else { return }
+            guard let self else { return }
+            self.dismissedAway[fp] = nil  // whatever the phone didn't resend is gone there too
+            guard let left = self.unconfirmed.removeValue(forKey: fp) else { return }
             self.remove(Array(left))
         }
     }
 
-    func posted(_ fp: String, _ n: Message.Notification) {
+    func posted(_ fp: String, _ n: Message.Notification, send: (Message) -> Void) {
         let id = Self.id(fp, n.key)
         unconfirmed[fp]?.remove(id)
         if apps[n.pkg] != n.app {
             apps[n.pkg] = n.app
             Storage.notificationApps = apps
         }
-        guard enabled, !muted.contains(n.pkg), !(dismissedAway[fp]?.contains(n.key) ?? false) else { return remove([id]) }
         let sig = [n.app, n.title ?? "", n.text ?? ""].joined(separator: "\u{1f}")
+        if let closed = dismissedAway[fp]?.removeValue(forKey: n.key), closed == sig {
+            return send(.notifDismiss(key: n.key))  // the one the user closed while the phone was away
+        }
+        guard enabled, !muted.contains(n.pkg) else { return remove([id]) }
         if shown[id]?.signature == sig { return }  // a resend after reconnecting, or an update with nothing new
         shown[id] = Shown(pkg: n.pkg, signature: sig)
 
@@ -89,8 +94,8 @@ final class PhoneNotifications {
 
     /// The user closed or clicked it on the Mac: close it on the phone too.
     func closedOnMac(identifier: String, fp: String, key: String, connected: Bool, send: (Message) -> Void) {
-        shown[identifier] = nil
-        if connected { send(.notifDismiss(key: key)) } else { dismissedAway[fp, default: []].insert(key) }
+        let closed = shown.removeValue(forKey: identifier)
+        if connected { send(.notifDismiss(key: key)) } else if let closed { dismissedAway[fp, default: [:]][key] = closed.signature }
     }
 
     /// Unpaired: its notifications go.

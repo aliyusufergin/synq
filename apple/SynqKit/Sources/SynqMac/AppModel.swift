@@ -37,7 +37,7 @@ final class AppModel {
     private(set) var ringProblem: String?
 
     struct FileTask: Identifiable, Equatable {
-        enum State: Equatable { case running(Int64), done(URL?), failed(String) }
+        enum State: Equatable { case queued, running(Int64), done(URL?), failed(String) }
         let id: String
         let name: String
         let size: Int64
@@ -73,7 +73,10 @@ final class AppModel {
 
     private func copied(_ c: ClipboardWatcher.Copied) {
         switch c {
+        case .other:
+            clipboardOnPhone = false  // the Mac's clipboard no longer holds what the phone got
         case .skipped(let why):
+            clipboardOnPhone = false
             log.notice("copied item not sent: \(why, privacy: .public)")
             clipboardProblem = why == "marked private" ? nil : "Clipboard not sent: \(why)"
         case .cleared:
@@ -170,16 +173,39 @@ final class AppModel {
 
     // MARK: - Files, links, text
 
+    /// Files wait here and are offered one at a time: an offer expires after 60 s (PROTOCOL.md 8)
+    /// and the phone takes them in turn, so offering a batch at once lost all but the first.
+    private var sendQueue: [(task: String, url: URL, fp: String)] = []
+    private var sending: String?
+
     func sendFiles(_ urls: [URL], to fingerprint: String) {
         for url in urls {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            if let id = host?.offerFile(url, to: fingerprint) {
-                track(FileTask(id: id, name: url.lastPathComponent, size: Int64(size), incoming: false, state: .running(0)))
+            let task = UUID().uuidString
+            track(FileTask(id: task, name: url.lastPathComponent, size: Int64(size), incoming: false, state: .queued))
+            sendQueue.append((task, url, fingerprint))
+        }
+        sendNext()
+    }
+
+    private func sendNext() {
+        while sending == nil, !sendQueue.isEmpty {
+            let next = sendQueue.removeFirst()
+            guard let i = files.firstIndex(where: { $0.id == next.task }) else { continue }
+            let t = files[i]
+            if let id = host?.offerFile(next.url, to: next.fp) {
+                files[i] = FileTask(id: id, name: t.name, size: t.size, incoming: false, state: .running(0))
+                sending = id
             } else {
-                track(FileTask(id: UUID().uuidString, name: url.lastPathComponent, size: Int64(size), incoming: false,
-                               state: .failed("not connected")))
+                files[i].state = .failed("not connected")
             }
         }
+    }
+
+    private func outgoingEnded(_ id: String) {
+        guard id == sending else { return }
+        sending = nil
+        sendNext()
     }
 
     /// Sends what is on the Mac's clipboard: a link as `url` (the phone shows it), else as text.
@@ -190,9 +216,18 @@ final class AppModel {
         return host?.send(m, to: fingerprint) ?? false
     }
 
-    func cancelFile(_ id: String) { host?.cancelFile(id) }
+    func cancelFile(_ id: String) {
+        if let q = sendQueue.firstIndex(where: { $0.task == id }) {
+            sendQueue.remove(at: q)
+            update(id, .failed("cancelled"))
+        } else {
+            host?.cancelFile(id)
+        }
+    }
 
-    func clearFinished() { files.removeAll { if case .running = $0.state { false } else { true } } }
+    func clearFinished() {
+        files.removeAll { switch $0.state { case .running, .queued: false; default: true } }
+    }
 
     static func isWebLink(_ s: String) -> Bool {
         guard !s.contains(where: \.isWhitespace), let u = URL(string: s), let scheme = u.scheme?.lowercased() else { return false }
@@ -204,7 +239,7 @@ final class AppModel {
         // Keep running ones and the five most recent finished ones.
         var finished = 0
         files.removeAll { t in
-            if case .running = t.state { return false }
+            switch t.state { case .running, .queued: return false; default: break }
             finished += 1
             return finished > 5
         }
@@ -241,7 +276,7 @@ final class AppModel {
         case .connected(let fp, let name, let platform):
             log.notice("connected \(name, privacy: .public) \(fp.prefix(8), privacy: .public)")
             connected[fp] = Peer(name: name, platform: platform)
-            phoneNotifications.connected(fp) { _ = host?.send($0, to: fp) }
+            phoneNotifications.connected(fp)
             if let old = paired[fp], old != name {  // the phone was renamed (never re-adds an unpaired one)
                 paired[fp] = name
                 Storage.pairedDevices = paired
@@ -270,7 +305,7 @@ final class AppModel {
             log.notice("text from the phone put on the clipboard")
             clipboard.put(text)
         case .message(let fp, .notif(let n)):
-            phoneNotifications.posted(fp, n)
+            phoneNotifications.posted(fp, n) { _ = host?.send($0, to: fp) }
         case .message(let fp, .notifGone(let key)):
             phoneNotifications.gone(fp, key: key)
         case .message: break  // features arrive in later steps; must stay after the specific cases
@@ -283,8 +318,10 @@ final class AppModel {
             notifyUser("Received \(url.lastPathComponent)", "Saved to Downloads", reveal: url)
         case .fileSent(_, let id):
             update(id, .done(nil))
+            outgoingEnded(id)
         case .fileFailed(_, let id, let reason):
             update(id, .failed(reason))
+            outgoingEnded(id)
             if let t = files.first(where: { $0.id == id }) {
                 notifyUser("Couldn't \(t.incoming ? "receive" : "send") \(t.name)", reason)
             }

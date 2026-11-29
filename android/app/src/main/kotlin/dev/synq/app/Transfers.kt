@@ -41,7 +41,11 @@ class Transfers(
     private val hostFingerprint: () -> String?,
     private val connector: () -> Connector?,
 ) {
-    private val worker = Executors.newSingleThreadExecutor()
+    private val pool = Executors.newSingleThreadExecutor()
+    /** Runs [task] in order on the transfer thread; dropped once [shutdown] has run. */
+    private val worker = java.util.concurrent.Executor { task ->
+        try { pool.execute(task) } catch (_: java.util.concurrent.RejectedExecutionException) {}
+    }
     private val main = Handler(Looper.getMainLooper())
     private val nm = context.getSystemService(NotificationManager::class.java)
     /** `file.result` answers for our pushes, by id. */
@@ -54,7 +58,7 @@ class Transfers(
         nm.createNotificationChannel(NotificationChannel(RECEIVED, "Received from your Mac", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
-    fun shutdown() = worker.shutdownNow()
+    fun shutdown() { pool.shutdownNow() }
 
     // From the share sheet
 
@@ -198,7 +202,9 @@ class Transfers(
                     if (got - last >= PROGRESS_STEP) { last = got; progress(n, "Receiving $name", got, offer.size) }
                 }, cancelled = { offer.id in cancelled })
             }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            if (resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null) != 1) {
+                throw FileTransfer.StreamException("write")
+            }
             c.send(Message.FileResult(offer.id, true))
             logRate("received", offer.size, started)
             notify("Received $name", open(uri, name), n)

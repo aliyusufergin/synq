@@ -189,7 +189,10 @@ extension Host {
         let stem = dot.map { String(safe[..<$0]) } ?? safe
         let ext = dot.map { String(safe[$0...]) } ?? ""
         for n in 0..<10_000 {
-            let candidate = n == 0 ? safe : "\(stem) (\(n))\(ext)"
+            // The suffix must not push a name that is already at the limit past 255 bytes.
+            var base = stem
+            while n > 0, "\(base) (\(n))\(ext)".utf8.count > 255, !base.isEmpty { base.removeLast() }
+            let candidate = n == 0 ? safe : "\(base) (\(n))\(ext)"
             let dst = downloads.appendingPathComponent(candidate, isDirectory: false)
             // Exclusive rename: fails instead of replacing (section 8).
             if renamex_np(tmp.path, dst.path, UInt32(RENAME_EXCL)) == 0 {
@@ -227,6 +230,10 @@ extension Host {
             chunk = try h.read(upToCount: min(Host.chunkSize, Int(max(0, t.size - t.moved)))) ?? Data()
         } catch {
             return failTransfer(t, reason: "read", notify: true, tellClient: true)
+        }
+        // At the offered size, the file must also end there: one that grew would arrive cut off.
+        if chunk.isEmpty, t.moved == t.size, let more = try? h.read(upToCount: 1), !more.isEmpty {
+            return failTransfer(t, reason: "file changed", notify: true, tellClient: true)
         }
         if chunk.isEmpty {
             guard t.moved == t.size else { return failTransfer(t, reason: "file changed", notify: true, tellClient: true) }

@@ -52,6 +52,12 @@ object FileTransfer {
                 sent += n
                 progress(sent)
             }
+            // A file that is longer than offered (still being written, a wrong size from its
+            // provider) would arrive cut off but hash-correct; refuse it instead.
+            if (input.read() >= 0) {
+                c.socket.soTimeout = 1_000  // the JDK's close waits that long for the peer's close_notify
+                throw StreamException("file longer than offered")
+            }
             out.write(sender.trailer())
             out.flush()
             // The host closes once it has checked the file; reading until then makes sure the

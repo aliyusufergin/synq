@@ -112,6 +112,8 @@ struct FileRow: View {
     var body: some View {
         let arrow = task.incoming ? "↓" : "↑"
         switch task.state {
+        case .queued:
+            Button("\(arrow) \(task.name) — waiting (Cancel)") { model.cancelFile(task.id) }
         case .running(let bytes):
             let pct = task.size > 0 ? Int(bytes * 100 / task.size) : 0
             Button("\(arrow) \(task.name) — \(pct)% (Cancel)") { model.cancelFile(task.id) }

@@ -95,6 +95,26 @@ class FileTransferTest {
         assertTrue(!File(downloads.parentFile.parentFile, "evil.txt").exists())
     }
 
+    @Test fun aNameAtTheLengthLimitStillGetsANumberedCopy() {
+        val name = "a".repeat(251) + ".txt"  // 255 bytes
+        assertTrue(push(name, bytes(5)).ok)
+        assertTrue(push(name, bytes(6)).ok)
+        val names = downloads.list()!!.toList()
+        assertEquals(2, names.size)
+        assertTrue(names.all { it.toByteArray().size <= 255 && it.endsWith(".txt") }, names.toString())
+    }
+
+    @Test fun aFileLongerThanOfferedIsNotSentCutOff() {
+        val fid = FileTransfer.newId()
+        assertTrue(connector.send(Message.FileOffer(fid, "grown.bin", 1000)))
+        assertFailsWith<FileTransfer.StreamException> {
+            FileTransfer.push(id, host.fingerprint, address, fid, 1000, ByteArrayInputStream(bytes(1500)))
+        }
+        // No trailer went out, so the host can't take it as complete (it fails or expires).
+        host.expectNone("fileReceived", 3_000)
+        assertEquals(0, downloads.list()!!.size)
+    }
+
     @Test fun aWrongHashIsRejectedAndLeavesNothing() {
         val data = bytes(100_000)
         val fid = FileTransfer.newId()

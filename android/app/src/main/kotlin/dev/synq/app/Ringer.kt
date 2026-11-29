@@ -14,7 +14,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.VibratorManager
+import android.os.Build
 import android.util.Log
 
 /**
@@ -65,10 +67,12 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
         p?.start()  // without a sound, vibration alone still counts as ringing
         player = p
         try {
-            vibrator().vibrate(
-                VibrationEffect.createWaveform(longArrayOf(0, 800, 400), 0),
-                android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM),
-            )
+            val pattern = VibrationEffect.createWaveform(longArrayOf(0, 800, 400), 0)
+            if (Build.VERSION.SDK_INT >= 33) {
+                vibrator().vibrate(pattern, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM))
+            } else {
+                @Suppress("DEPRECATION") vibrator().vibrate(pattern, attrs)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "cannot vibrate: $e")
         }
@@ -102,7 +106,9 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
         prefs.edit().remove(SAVED_VOLUME).commit()
     }
 
-    private fun vibrator() = context.getSystemService(VibratorManager::class.java).defaultVibrator
+    private fun vibrator(): Vibrator =
+        if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java).defaultVibrator
+        else @Suppress("DEPRECATION") context.getSystemService(Vibrator::class.java)
 
     private fun showNotification() {
         val nm = context.getSystemService(NotificationManager::class.java)
