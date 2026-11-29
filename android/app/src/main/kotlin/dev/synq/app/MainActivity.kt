@@ -450,7 +450,7 @@ class MainActivity : Activity() {
         when {
             host == null && pairingWith != null -> hero("Pairing", ui.accent, "", DotMatrix.Picture.APART, "Pairing…", "with $pairingWith")
             host == null -> hero("Not paired", ui.faint, "", DotMatrix.Picture.APART, "Not paired", "Pair with your Mac")
-            connected -> hero(if (LinkState.overVpn) "Via VPN" else "Local network", ui.accent, "encrypted", DotMatrix.Picture.ON, "Connected", "to ${host.name}")
+            connected -> hero(if (LinkState.address?.let { routedThroughVpn(this, it) } == true) "Via VPN" else "Local network", ui.accent, "encrypted", DotMatrix.Picture.ON, "Connected", "to ${host.name}")
             text.startsWith("Connecting") || text == "Not paired" -> hero("Searching", ui.accent, "retrying", DotMatrix.Picture.OFF, "Connecting…", "to ${host.name}")
             else -> hero("Offline", ui.faint, "", DotMatrix.Picture.OFF, "Not connected", text)
         }

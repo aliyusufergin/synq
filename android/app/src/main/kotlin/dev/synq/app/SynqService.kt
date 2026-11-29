@@ -27,14 +27,24 @@ import dev.synq.protocol.Message
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
 
+/** Whether a VPN network on this phone has a specific (non-default) route covering [address]. */
+@Suppress("DEPRECATION")  // allNetworks: a VPN isn't always the default network
+fun routedThroughVpn(context: Context, address: java.net.InetAddress): Boolean = try {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    cm.allNetworks.any { n ->
+        cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+            cm.getLinkProperties(n)?.routes?.any { !it.isDefaultRoute && it.matches(address) } == true
+    }
+} catch (e: Exception) { false }
+
 /** Observable link state for the UI. Read and changed on the main thread. */
 object LinkState {
     var text: String = "Not paired"
         private set
     var connected = false
         private set
-    /** While connected: whether the session runs through a VPN rather than the local network. */
-    var overVpn = false
+    /** While connected: the Mac's address. Whether it goes through a VPN is decided when shown (see [routedThroughVpn]). */
+    var address: java.net.InetAddress? = null
         private set
     /** SystemClock.elapsedRealtime() of the last change of [text]. */
     var since = 0L
@@ -43,13 +53,16 @@ object LinkState {
 
     fun observe(l: () -> Unit) { listeners += l; l() }
     fun forget(l: () -> Unit) { listeners -= l }
-    fun set(text: String, connected: Boolean, overVpn: Boolean = false) {
+    fun set(text: String, connected: Boolean, address: java.net.InetAddress? = null) {
         if (text != this.text) since = android.os.SystemClock.elapsedRealtime()
         this.text = text
         this.connected = connected
-        this.overVpn = overVpn
-        listeners.toList().forEach { it() }
+        this.address = address
+        changed()
     }
+
+    /** Networks changed: a VPN's routes may have appeared or gone (Tailscale rebuilds its VPN on every network change). */
+    fun changed() = listeners.toList().forEach { it() }
 }
 
 /**
@@ -83,7 +96,8 @@ class SynqService : Service(), Connector.Listener {
             val c = connector
             if (c != null && !c.isConnected) c.kick(hold = { retryLock.acquire(30_000) })
         }
-        override fun onLost(network: Network) { usable -= network }
+        override fun onLost(network: Network) { usable -= network; main.post { LinkState.changed() } }
+        override fun onLinkPropertiesChanged(network: Network, lp: android.net.LinkProperties) { main.post { LinkState.changed() } }
     }
     /** Sends off the main thread (socket I/O is not allowed there), in order. */
     private val io = Executors.newSingleThreadExecutor()
@@ -253,7 +267,7 @@ class SynqService : Service(), Connector.Listener {
         lastReceived = SystemClock.elapsedRealtime()
         rememberAddress(address)
         if (retryLock.isHeld) retryLock.release()
-        setState("Connected to $hostName", true, address.address?.let { routedThroughVpn(it) } == true)
+        setState("Connected to $hostName", true, address.address)
         // The state the host expects after the hellos (PROTOCOL.md 7.1). This runs on the
         // connector thread before it reads, so these go out before anything else.
         battery?.let { connector?.send(it) }
@@ -368,19 +382,9 @@ class SynqService : Service(), Connector.Listener {
         if (on) am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + WATCHDOG_MS, pi)
     }
 
-    /** Whether a VPN network on this phone has a specific (non-default) route covering [address]. */
-    @Suppress("DEPRECATION")  // allNetworks: a VPN isn't always the default network
-    private fun routedThroughVpn(address: java.net.InetAddress): Boolean = try {
-        val cm = getSystemService(ConnectivityManager::class.java)
-        cm.allNetworks.any { n ->
-            cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
-                cm.getLinkProperties(n)?.routes?.any { !it.isDefaultRoute && it.matches(address) } == true
-        }
-    } catch (e: Exception) { false }
-
-    private fun setState(text: String, connected: Boolean, overVpn: Boolean = false) = main.post {
+    private fun setState(text: String, connected: Boolean, address: java.net.InetAddress? = null) = main.post {
         if (destroyed) return@post
-        LinkState.set(text, connected, overVpn)
+        LinkState.set(text, connected, address)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
     }
 
