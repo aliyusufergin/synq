@@ -10,8 +10,9 @@ config="${CONFIG:-debug}"
 arch=""
 [ "${UNIVERSAL:-}" = 1 ] && arch="--arch arm64 --arch x86_64"
 
-(cd SynqKit && swift build -c "$config" $arch --product SynqMac 2>&1 | grep -E "error|warning: |Compiling|Build" || true)
 bin="$(cd SynqKit && swift build -c "$config" $arch --show-bin-path)/SynqMac"
+rm -f "$bin"  # so a failed build can't leave an old binary to package
+(cd SynqKit && swift build -c "$config" $arch --product SynqMac 2>&1 | grep -E "error|warning: |Compiling|Build" || true)
 [ -x "$bin" ] || { echo "build failed" >&2; exit 1; }
 
 identity="${SYNQ_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')}"

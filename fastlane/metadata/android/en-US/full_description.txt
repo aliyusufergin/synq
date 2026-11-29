@@ -12,6 +12,6 @@
 
 <p><b>Away from home</b>, connect both devices to your own VPN (for example Tailscale) and enter the Mac's VPN address.</p>
 
-<p><b>You also need the Mac app</b> (macOS 26 or later), a menu bar app built from the same repository; see the README for how to build it.</p>
+<p><b>You also need the Mac app</b> (macOS 26 or later), a menu bar app: download the .dmg from the project's GitHub Releases page.</p>
 
 <p>Permissions: notification access (to mirror notifications); running in the background, a foreground service and start at boot (to keep the connection with the screen off); local network (to reach the Mac); camera (only to scan the pairing code); showing notifications (incoming links, ringing); seeing installed launcher apps (only to show an app's name instead of its package name on the Mac).</p>

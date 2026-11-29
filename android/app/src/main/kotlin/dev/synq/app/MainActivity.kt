@@ -648,6 +648,7 @@ class MainActivity : Activity() {
                 pairingWith = null
                 result.onSuccess { host ->
                     Store(this).host = host
+                    Store(this).paused = false
                     SynqService.start(this)
                     render()
                 }.onFailure { e ->
@@ -664,7 +665,7 @@ class MainActivity : Activity() {
             .setTitle("Unpair ${host.name}?")
             .setMessage(
                 if (LinkState.connected) "${host.name} will forget this phone too. To connect again you will need to pair with a new code."
-                else "${host.name} isn't reachable right now, so it will keep this phone in its list. Remove it there too: synq menu → Paired Phones → Unpair this phone.\n\nTo connect again you will need to pair with a new code.",
+                else "${host.name} can't be told ${if (Store(this).paused) "while synq is paused" else "right now"}, so it will keep this phone in its list. Remove it there too: synq menu → Paired Phones → Unpair this phone.\n\nTo connect again you will need to pair with a new code.",
             )
             .setPositiveButton("Unpair") { _, _ ->
                 Store(this).updateHost { null }

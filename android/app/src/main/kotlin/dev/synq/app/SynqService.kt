@@ -436,8 +436,12 @@ class SynqService : Service(), Connector.Listener {
 
         /** Pause (stop connecting, drop the notification) or resume. */
         fun setPaused(context: Context, paused: Boolean) {
-            Store(context).paused = paused
-            if (paused) stop(context) else start(context)
+            val store = Store(context)
+            store.paused = paused
+            if (paused) stop(context) else {
+                store.host?.let { LinkState.set("Connecting to ${it.name}…", false) }  // until the service reports
+                start(context)
+            }
         }
 
         /** Call after deleting the host from the Store: tells the Mac if connected, then stops. */

@@ -98,7 +98,18 @@ final class AppModel {
 
     func start() {
         guard host == nil else { return }
-        if !UserDefaults.standard.bool(forKey: "loginItemOffered") {
+        // Opened straight from the .dmg (or a translocated copy): the login item would point at a
+        // copy that is gone after eject, so ask to move it first and register nothing.
+        let path = Bundle.main.bundlePath
+        if path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/") {
+            let alert = NSAlert()
+            alert.messageText = "Move synq to Applications"
+            alert.informativeText = "synq is running from the disk image. Drag it to the Applications folder and open it from there, so it can start at login."
+            alert.addButton(withTitle: "Quit")
+            alert.addButton(withTitle: "Continue Anyway")
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn { NSApp.terminate(nil); return }
+        } else if !UserDefaults.standard.bool(forKey: "loginItemOffered") {
             UserDefaults.standard.set(true, forKey: "loginItemOffered")
             setOpensAtLogin(true)
         }
