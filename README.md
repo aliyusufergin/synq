@@ -33,6 +33,8 @@ network: no accounts, no cloud, no server of ours.
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="Confirming the Mac when pairing">
 </p>
 
+<p align="center"><img src="docs/mac-menu.png" width="330" alt="synq's menu in the Mac's menu bar: the phone's battery, Ring Phone, Send File, Send Clipboard, and settings"></p>
+
 > **Status:** early. Works every day on the author's devices (realme GT 2 Pro, Android 15; macOS 26).
 
 ## Install
