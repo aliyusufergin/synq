@@ -103,7 +103,9 @@ Flow:
 1. The client scans the QR, connects to an address from `h`, and runs TLS, pinning `fp`.
 2. The host, with pairing mode open, accepts the client's unknown certificate for this
    connection only. On such a connection the first message MUST be `pair.request` and MUST
-   arrive within 10 seconds; anything else closes the connection.
+   arrive within 10 seconds; anything else closes the connection. A client whose key is
+   already paired MAY also start with `pair.request` while pairing mode is open (it unpaired
+   while the host could not be told); the host handles it the same way.
 3. The client sends `pair.request` with the token. The host checks that pairing mode is still
    open, then compares the token in constant time.
 4. On match, the host stores the client's fingerprint (taken from the TLS session, never from a

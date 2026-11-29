@@ -173,9 +173,9 @@ class SynqService : Service(), Connector.Listener {
             try {
                 io.execute {
                     EventLog.add(if (c?.unpair() == true) "unpaired, the Mac was told" else "unpaired, the Mac was not reachable")
-                    main.post { stopSelf() }
+                    main.post { stopSelf(startId) }  // not a service started again since (re-paired)
                 }
-            } catch (_: java.util.concurrent.RejectedExecutionException) { stopSelf() }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { stopSelf(startId) }
             return START_NOT_STICKY
         }
         val host = Store(this).host
@@ -261,7 +261,7 @@ class SynqService : Service(), Connector.Listener {
         NotifListener.instance?.snapshot()?.forEach { connector?.send(it) }
     }
 
-    /** Remembered addresses, then the one the user typed (connector thread: names resolve here). */
+    /** Remembered addresses, then the one the user typed (IP literals only, so no DNS lookup). */
     private fun addresses(): List<InetSocketAddress> {
         val store = Store(this)
         val h = store.host ?: return emptyList()

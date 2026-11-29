@@ -65,7 +65,8 @@ restart (once the phone has been unlocked).
 The pairing window also shows the Mac's key in groups of four; the phone's confirmation shows
 the same key. To unpair, use **Unpair** on either side (phone: Settings tab; Mac: menu →
 **Paired Phones**). If the two are connected at that moment, the other side forgets the pairing
-too; otherwise remove it there as well.
+too. Otherwise it keeps the pairing and keeps trying to connect (it is refused): unpair it there
+as well. A phone that unpaired while the Mac couldn't be told can simply pair again.
 
 ## Phone settings
 
@@ -108,8 +109,8 @@ On the phone:
 ### Away from home (VPN)
 
 synq never relays through anyone's server. To use it away from home, connect both devices to
-your own VPN, such as Tailscale, and on the phone tap **Add the Mac's VPN address** and enter
-the Mac's VPN IP (for Tailscale, its `100.x.y.z` address). If the VPN was on when you paired,
+your own VPN, such as Tailscale, and on the phone open Settings → **Mac address over VPN** and
+enter the Mac's VPN IP (for Tailscale, its `100.x.y.z` address). If the VPN was on when you paired,
 the Mac's VPN address was already in the QR code.
 
 ## Known limits
@@ -119,7 +120,10 @@ the Mac's VPN address was already in the QR code.
   `adb shell appops set dev.synq.app RECEIVE_SENSITIVE_NOTIFICATIONS allow`.
 - **Passwords copied in a browser** (e.g. from a password manager's browser extension) can't be
   told apart from other text, so they are sent to the phone. Password managers' desktop apps that
-  mark copies as concealed are skipped.
+  mark copies as concealed are skipped. Such a password stays on the phone's clipboard until
+  something else is copied (clearing the Mac's clipboard is not mirrored, since it could wipe a
+  newer copy made on the phone). The phone setting **Hide text from the Mac from the keyboard's
+  suggestions** keeps keyboards from storing it.
 - The phone's battery level may lag up to about 5 minutes while the phone is in deep sleep.
 - If the phone disappears without a word (out of range, switched off), the Mac may show it as
   connected for up to about 6 minutes; sends then report that they failed.

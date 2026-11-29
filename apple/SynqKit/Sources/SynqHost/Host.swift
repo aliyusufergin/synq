@@ -278,6 +278,12 @@ public final class Host: @unchecked Sendable {
                 c.cancelTimer()
                 return openData(c, id: id, dir: dir)
             }
+            if case .pairRequest(let token, let name, _) = message, pairingToken != nil {
+                // A client this host still knows pairs again, e.g. it unpaired while the host
+                // could not be told (section 6).
+                c.cancelTimer()
+                return handlePairRequest(token: token, name: name, on: c)
+            }
             guard case .hello(let v, let name, let platform) = message else {
                 return c.fail(code: "order")
             }

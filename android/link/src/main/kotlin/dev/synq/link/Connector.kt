@@ -125,12 +125,16 @@ class Connector(
      * message went out; if not, the host keeps this phone until its user removes it.
      */
     fun unpair(): Boolean {
+        // Send first: stopping first could let the reader leave its loop and close the channel
+        // before the message goes out. The host closes only after it reads the message, a round
+        // trip later, so the reader still sees running == false and reports nothing.
+        val c = channel
+        val sent = c != null && send(Message.Unpair)
         lock.withLock {
             running = false
             wake.signalAll()
         }
-        val sent = send(Message.Unpair)
-        channel?.close()
+        c?.close()
         return sent
     }
 

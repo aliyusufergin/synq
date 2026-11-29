@@ -377,6 +377,30 @@ class InteropTest {
         }
     }
 
+    @Test fun keyTheHostStillKnowsCanPairAgain() {
+        val (id, _) = pairNew()  // the phone forgot the host, the host kept the phone
+        val again = Pairing.pair(host.openPairing(), id, "phone")
+        assertEquals(host.fingerprint, again.fingerprint)
+        host.expect("paired") { it.str("fp") == id.fingerprint }
+        val events = LinkedBlockingQueue<Any>()
+        val connector = connector(id, events)
+        connector.start()
+        try {
+            assertEquals("connected:testhost", events.poll(10, TimeUnit.SECONDS))
+        } finally {
+            connector.stop()
+        }
+    }
+
+    @Test fun knownKeyCannotPairWhilePairingIsClosed() {
+        val (id, _) = pairNew()
+        val reply = runCatching {
+            rawConnect(id).use { it.send(Message.PairRequest("AAAA", "phone", "android")); it.receive() }
+        }.getOrNull()
+        assertTrue(reply == null || reply is Message.Error, "got $reply")
+        host.expectNone("paired", 300)
+    }
+
     @Test fun unpairWhileOfflineReportsNotSent() {
         val (id, _) = pairNew()
         val connector = connector(id, LinkedBlockingQueue())

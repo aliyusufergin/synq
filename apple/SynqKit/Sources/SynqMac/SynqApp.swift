@@ -70,7 +70,7 @@ struct MenuContent: View {
         if !model.paired.isEmpty {
             Menu {
                 ForEach(model.paired.sorted(by: { $0.value < $1.value }), id: \.key) { fp, name in
-                    Button("Unpair \(name)") { model.unpair(fp) }
+                    Button("Unpair \(name)…") { model.confirmUnpair(fp, name: name) }
                 }
             } label: { Label("Paired Phones", systemImage: "iphone.gen3") }
         }

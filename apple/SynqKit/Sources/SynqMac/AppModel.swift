@@ -145,6 +145,19 @@ final class AppModel {
         host?.closePairing()
     }
 
+    /// Asks first, saying whether the phone will hear about it (only while it is connected).
+    func confirmUnpair(_ fingerprint: String, name: String) {
+        let alert = NSAlert()
+        alert.messageText = "Unpair \(name)?"
+        alert.informativeText = connected[fingerprint] != nil
+            ? "\(name) will forget this Mac too. To connect again, pair with a new code."
+            : "\(name) isn't connected, so it can't be told and will keep trying to reach this Mac. Unpair it on the phone too (synq → Settings → Unpair).\n\nTo connect again, pair with a new code."
+        alert.addButton(withTitle: "Unpair")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { unpair(fingerprint) }
+    }
+
     func unpair(_ fingerprint: String) {
         host?.unpair(fingerprint)  // tells the phone first if it is connected
         forget(fingerprint)
