@@ -63,6 +63,9 @@ class Connector(
 
     val isConnected: Boolean get() = channel != null
 
+    /** The host's address on the current session; data connections go there too. */
+    val address: InetSocketAddress? get() = channel?.socket?.remoteSocketAddress as? InetSocketAddress
+
     /** Starts the worker. A Connector runs once: after [stop], create a new one. */
     fun start() = lock.withLock {
         check(worker == null) { "already started" }

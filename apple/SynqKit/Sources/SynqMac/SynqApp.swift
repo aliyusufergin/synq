@@ -72,8 +72,9 @@ struct MenuBarLabel: View {
     var body: some View {
         let peer = model.connected.values.sorted(by: { $0.name < $1.name }).first
         if let b = peer?.battery {
-            // One Text with inline symbols: a menu bar label shows a single image or text reliably.
-            Text("\(Image(systemName: "iphone")) \(b.level)%\(b.charging ? Text(Image(systemName: "bolt.fill")) : Text(""))")
+            // One Text with one leading symbol: the menu bar drops later inline images. Charging
+            // swaps the phone for a bolt.
+            Text("\(Image(systemName: b.charging ? "bolt.fill" : "iphone")) \(b.level)%")
         } else {
             Image(systemName: peer == nil ? "iphone.slash" : "iphone")
         }

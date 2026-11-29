@@ -8,6 +8,9 @@
 //   unpair <fp>     forget a client
 //   drop <fp>       close the client's connections (it stays paired)
 //   send <fp> <json>  send a message on the client's control connection
+//   offer <fp> <path> offer a file to the client; prints {"ev":"offered","id":...}
+//   cancel <id>     cancel a transfer
+// env: SYNQ_KEEPALIVE=<s> (see below), SYNQ_DOWNLOADS=<dir> where received files go.
 //   quit
 import Foundation
 import SynqHost
@@ -20,7 +23,9 @@ func emit(_ obj: [String: Any]) {
 
 let pairingHosts = CommandLine.arguments.count > 1 ? CommandLine.arguments[1].split(separator: ",").map(String.init) : ["127.0.0.1"]
 let identity = try DeviceIdentity.generate()
-let host = Host(identity: identity, name: "testhost", paired: [], port: 0, advertise: false) { event in
+let downloads = ProcessInfo.processInfo.environment["SYNQ_DOWNLOADS"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+    ?? FileManager.default.temporaryDirectory
+let host = Host(identity: identity, name: "testhost", paired: [], port: 0, advertise: false, downloads: downloads) { event in
     switch event {
     case .listening(let port): emit(["ev": "listening", "port": Int(port), "fp": identity.fingerprint])
     case .failed(let msg): emit(["ev": "failed", "msg": msg])
@@ -30,6 +35,12 @@ let host = Host(identity: identity, name: "testhost", paired: [], port: 0, adver
         emit(["ev": "connected", "fp": fp, "name": name, "platform": platform])
     case .disconnected(let fp): emit(["ev": "disconnected", "fp": fp])
     case .message(let fp, let m): emit(["ev": "message", "fp": fp, "msg": m.object])
+    case .fileIncoming(let fp, let id, let name, let size):
+        emit(["ev": "fileIncoming", "fp": fp, "id": id, "name": name, "size": size])
+    case .fileProgress: break
+    case .fileReceived(let fp, let id, let url): emit(["ev": "fileReceived", "fp": fp, "id": id, "path": url.path])
+    case .fileSent(let fp, let id): emit(["ev": "fileSent", "fp": fp, "id": id])
+    case .fileFailed(let fp, let id, let reason): emit(["ev": "fileFailed", "fp": fp, "id": id, "reason": reason])
     }
 }
 // SYNQ_KEEPALIVE=<seconds>: ping after that much silence and wait as long for the pong.
@@ -46,6 +57,9 @@ while let line = readLine() {
     case "send" where parts.count == 3:
         let ok = Message.decode(payload: Data(parts[2].utf8)).map { host.send($0, to: parts[1]) } ?? false
         emit(["ev": "sent", "ok": ok])
+    case "offer" where parts.count == 3:
+        emit(["ev": "offered", "id": host.offerFile(URL(fileURLWithPath: parts[2]), to: parts[1]) ?? NSNull()])
+    case "cancel" where parts.count == 2: host.cancelFile(parts[1])
     case "quit": exit(0)
     default: emit(["ev": "error", "msg": "unknown command"])
     }

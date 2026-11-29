@@ -13,6 +13,15 @@ public enum HostEvent: Sendable {
     case connected(fingerprint: String, name: String, platform: String)
     case disconnected(fingerprint: String)
     case message(fingerprint: String, Message)
+    /// The client is about to send a file (it arrives in Downloads unless it fails).
+    case fileIncoming(fingerprint: String, id: String, name: String, size: Int64)
+    /// Bytes moved so far, in either direction. Sent every few megabytes.
+    case fileProgress(id: String, bytes: Int64)
+    /// A file from the client was verified and moved to its final place.
+    case fileReceived(fingerprint: String, id: String, url: URL)
+    /// The client confirmed a file the host offered.
+    case fileSent(fingerprint: String, id: String)
+    case fileFailed(fingerprint: String, id: String, reason: String)
 }
 
 /// The host side of PROTOCOL.md: listens, pins clients, runs pairing and control connections.
@@ -38,13 +47,18 @@ public final class Host: @unchecked Sendable {
     public let name: String
     private let port: UInt16
     private let advertise: Bool
-    private let queue = DispatchQueue(label: "synq.host")
-    private let onEvent: @Sendable (HostEvent) -> Void
+    let queue = DispatchQueue(label: "synq.host")
+    let onEvent: @Sendable (HostEvent) -> Void
+    /// Where received files go (PROTOCOL.md section 8).
+    public let downloads: URL
+    var transfers: [String: Transfer] = [:]
+    /// Data connections that arrived before their `file.offer` (section 8 allows a short wait).
+    var parked: [String: Connection] = [:]
 
     private var listener: NWListener?
     private var paired: Set<String>
     private var connections: [ObjectIdentifier: Connection] = [:]
-    private var control: [String: Connection] = [:]  // fingerprint -> active control connection
+    var control: [String: Connection] = [:]  // fingerprint -> active control connection
     private var pairingToken: Data?
     private var pairingFailures = 0
 
@@ -53,8 +67,11 @@ public final class Host: @unchecked Sendable {
     ///   - port: 0 picks a free port (tests).
     ///   - advertise: publish `_synq._tcp` with Bonjour.
     public init(identity: DeviceIdentity, name: String, paired: Set<String>, port: UInt16 = Host.defaultPort,
-                advertise: Bool = true, onEvent: @escaping @Sendable (HostEvent) -> Void) {
+                advertise: Bool = true,
+                downloads: URL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0],
+                onEvent: @escaping @Sendable (HostEvent) -> Void) {
         self.identity = identity
+        self.downloads = downloads
         self.name = name
         self.paired = paired
         self.port = port
@@ -233,6 +250,8 @@ public final class Host: @unchecked Sendable {
     private func closed(_ c: Connection) {
         c.cancelTimer()
         connections[ObjectIdentifier(c)] = nil
+        if let t = c.transfer, !t.finished { dataConnectionClosed(t) }
+        if let id = parked.first(where: { $0.value === c })?.key { parked[id] = nil }
         if let fp = c.fingerprint, control[fp] === c {
             control[fp] = nil
             onEvent(.disconnected(fingerprint: fp))
@@ -246,6 +265,10 @@ public final class Host: @unchecked Sendable {
             handlePairRequest(token: token, name: name, on: c)
         case .awaitHello:
             guard let message else { return }  // undecodable: ignored
+            if case .fileOpen(let id, let dir) = message {  // a data connection (section 8)
+                c.cancelTimer()
+                return openData(c, id: id, dir: dir)
+            }
             guard case .hello(let v, let name, let platform) = message else {
                 return c.fail(code: "order")
             }
@@ -267,9 +290,12 @@ public final class Host: @unchecked Sendable {
             switch message {
             case .ping(let n): c.send(try! Message.pong(n: n).frame())
             case .pong, .hello, .pairRequest, .pairOk, .pairFail, .fileOpen: break
+            case .fileOffer(let id, let name, let size): handleOffer(id: id, name: name, size: size, from: fp)
+            case .fileResult(let id, let ok, let reason): handleResult(id: id, ok: ok, reason: reason, from: fp)
+            case .fileCancel(let id): handleCancel(id: id, from: fp)
             default: onEvent(.message(fingerprint: fp, message))
             }
-        case .handshaking, .closed:
+        case .handshaking, .data, .closed:
             break
         }
     }
@@ -304,13 +330,25 @@ func constantTimeEqual(_ a: Data, _ b: Data) -> Bool {
 
 /// One TCP+TLS connection on the host. Used only on the host's queue.
 final class Connection: @unchecked Sendable {
-    enum State { case handshaking, pairing, awaitHello, control, closed }
+    enum State { case handshaking, pairing, awaitHello, control, data, closed }
 
     let nw: NWConnection
     unowned let host: Host
     var state = State.handshaking
     var fingerprint: String?
     private var pingCount: Int64 = 0
+    /// On a data connection after `file.open`: raw bytes go here instead of the frame decoder.
+    var rawSink: ((Data) -> Void)?
+    var transfer: Transfer?
+    /// While true, no further reads are started (a parked data connection waits for its offer).
+    var paused = false
+    var parkedData = Data()
+
+    func resume() {
+        guard paused else { return }
+        paused = false
+        if state != .closed { receive() }
+    }
     private var decoder = FrameDecoder()
     private var timer: DispatchWorkItem?
 
@@ -338,18 +376,28 @@ final class Connection: @unchecked Sendable {
         nw.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
             guard let self, self.state != .closed else { return }
             if let data, !data.isEmpty {
-                self.decoder.append(data)
-                do {
-                    while self.state != .closed, let frame = try self.decoder.next() {
-                        guard frame.type == Frame.jsonType else { continue }  // unknown types are skipped
-                        self.host.handle(Message.decode(payload: frame.payload), on: self)
+                if let sink = self.rawSink {
+                    sink(data)
+                } else {
+                    self.decoder.append(data)
+                    do {
+                        while self.state != .closed, self.rawSink == nil, let frame = try self.decoder.next() {
+                            guard frame.type == Frame.jsonType else { continue }  // unknown types are skipped
+                            self.host.handle(Message.decode(payload: frame.payload), on: self)
+                        }
+                    } catch {
+                        return self.close()  // invalid length
                     }
-                } catch {
-                    return self.close()  // invalid length
+                    // Bytes after the file.open frame are file data.
+                    if let sink = self.rawSink, self.state != .closed {
+                        let rest = self.decoder.takeRemaining()
+                        if !rest.isEmpty { sink(rest) }
+                    }
                 }
+                if self.state == .closed { return }
             }
             if isComplete || error != nil { return self.close() }
-            if self.state != .closed { self.receive() }
+            if self.state != .closed, !self.paused { self.receive() }
         }
     }
 

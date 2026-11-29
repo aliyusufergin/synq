@@ -355,12 +355,13 @@ class InteropTest {
         )
 }
 
-private fun JsonObject.str(k: String) = getValue(k).jsonPrimitive.content
-private fun JsonObject.bool(k: String) = getValue(k).jsonPrimitive.boolean
+internal fun JsonObject.str(k: String) = getValue(k).jsonPrimitive.content
+internal fun JsonObject.bool(k: String) = getValue(k).jsonPrimitive.boolean
 
 /** Runs synq-testhost and reads its JSON event lines. */
-private class TestHost(path: String, env: Map<String, String> = emptyMap()) : AutoCloseable {
-    private val process = ProcessBuilder(path).redirectError(ProcessBuilder.Redirect.INHERIT)
+/** Set SYNQ_HOSTLOG=<file> to keep the host's stderr. */
+internal class TestHost(path: String, env: Map<String, String> = emptyMap()) : AutoCloseable {
+    private val process = ProcessBuilder(path).redirectError(ProcessBuilder.Redirect.appendTo(java.io.File(System.getenv("SYNQ_HOSTLOG") ?: "/dev/null")))
         .also { it.environment().putAll(env) }.start()
     private val stdin = process.outputStream.bufferedWriter()
     private val events = LinkedBlockingQueue<JsonObject>()

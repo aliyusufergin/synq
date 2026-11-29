@@ -212,6 +212,10 @@ client opens the data connection in both directions.
    (exclusive rename); on a clash the receiver picks another name and tries again. It reports
    `file.result` on the control connection and the data connection is closed.
 
+The client may open the data connection for a `push` right after sending `file.offer`, so the
+host can read `file.open` before the offer: it SHOULD then stop reading that connection and wait
+up to 5 seconds for the offer before closing it.
+
 The host MUST accept a `push` only for an `id` the client offered, and serve a `pull` only for
 an `id` the host offered, and only on a data connection whose TLS fingerprint is the peer the
 offer was exchanged with. Each `id` can be opened once. An offer that has not been opened

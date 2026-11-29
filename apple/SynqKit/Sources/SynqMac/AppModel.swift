@@ -136,6 +136,7 @@ final class AppModel {
             if on { ringAnswered = true; ringProblem = nil }
             connected[fp]?.ringing = on
         case .message: break  // features arrive in later steps
+        case .fileIncoming, .fileProgress, .fileReceived, .fileSent, .fileFailed: break  // wired up below
         }
     }
 }
