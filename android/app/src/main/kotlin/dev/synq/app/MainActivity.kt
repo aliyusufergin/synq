@@ -127,8 +127,8 @@ class MainActivity : Activity() {
         routeIcon = ui.icon(R.drawable.ic_route_lan, ui.secondary, 14)
         routeText = ui.label(size = 13f, color = ui.secondary)
         lockPart = ui.row(5).apply {
-            addView(View(context).apply { background = ui.oval(ui.faint) }, ui.dp(3), ui.dp(3))
-            addView(ui.icon(R.drawable.ic_lock, ui.secondary, 13), LinearLayout.LayoutParams(ui.dp(13), ui.dp(13)).apply { marginStart = ui.dp(5) })
+            addView(View(context).apply { background = ui.oval(ui.faint) }, LinearLayout.LayoutParams(ui.dp(3), ui.dp(3)).apply { marginStart = ui.dp(4); marginEnd = ui.dp(4) })
+            addView(ui.icon(R.drawable.ic_lock, ui.secondary, 13))
             addView(ui.label("Encrypted", 13f, ui.secondary))
         }
         routeLine = ui.row(5).apply {
