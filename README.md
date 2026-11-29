@@ -137,3 +137,8 @@ the Mac's VPN address was already in the QR code.
   `SynqMac` (the menu bar app), `synq-testhost` (a headless host for the interop tests).
 - `android/`: Gradle project. `:protocol` (Kotlin protocol, pure JVM), `:link` (connection,
   pairing, file transfer; tested against the Swift host), `:app` (the Android app).
+
+## License
+
+MIT, see [LICENSE](LICENSE). QR scanning uses [ZXing](https://github.com/zxing/zxing) core
+(Apache 2.0).
