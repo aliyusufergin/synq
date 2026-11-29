@@ -166,6 +166,18 @@ class SynqService : Service(), Connector.Listener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_UNPAIR) {  // the host is already deleted from the Store
+            val c = connector
+            connector = null
+            connectedTo = null
+            try {
+                io.execute {
+                    EventLog.add(if (c?.unpair() == true) "unpaired, the Mac was told" else "unpaired, the Mac was not reachable")
+                    main.post { stopSelf() }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { stopSelf() }
+            return START_NOT_STICKY
+        }
         val host = Store(this).host
         if (host == null || !foreground) {
             stopSelf()
@@ -277,6 +289,16 @@ class SynqService : Service(), Connector.Listener {
 
     override fun onLog(line: String) = EventLog.add(line)
 
+    override fun onUnpaired() {
+        EventLog.add("unpaired by the Mac")
+        val pinned = connectedTo
+        Store(this).updateHost { h -> if (h?.fingerprint == pinned) null else h }
+        main.post {
+            LinkState.set("Not paired", false)
+            stopSelf()
+        }
+    }
+
     override fun onDisconnected(reason: String) {
         EventLog.add("disconnected: $reason")
         setState("Connecting to $hostName…", false)
@@ -378,6 +400,7 @@ class SynqService : Service(), Connector.Listener {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_WATCHDOG = "dev.synq.app.WATCHDOG"
         const val ACTION_STOP_RING = "dev.synq.app.STOP_RING"
+        private const val ACTION_UNPAIR = "dev.synq.app.UNPAIR"
         /**
          * "ip", "ip:port", "[v6]:port" or a bare IPv6 address; null otherwise. IP literals only:
          * a name lookup on every attempt would delay connecting on the home Wi-Fi.
@@ -403,6 +426,11 @@ class SynqService : Service(), Connector.Listener {
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, SynqService::class.java))
+        }
+
+        /** Call after deleting the host from the Store: tells the Mac if connected, then stops. */
+        fun unpair(context: Context) {
+            context.startService(Intent(context, SynqService::class.java).setAction(ACTION_UNPAIR))
         }
 
         fun stop(context: Context) {

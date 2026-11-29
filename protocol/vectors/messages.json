@@ -79,6 +79,20 @@
       }
     },
     {
+      "name": "unpair",
+      "json": "{\"t\": \"unpair\"}",
+      "expect": {
+        "t": "unpair"
+      }
+    },
+    {
+      "name": "unpair with unknown field",
+      "json": "{\"t\": \"unpair\", \"why\": \"x\"}",
+      "expect": {
+        "t": "unpair"
+      }
+    },
+    {
       "name": "pair.request",
       "json": "{\"t\": \"pair.request\", \"token\": \"AAECAwQFBgcICQoLDA0ODw\", \"name\": \"Pixel\", \"platform\": \"android\"}",
       "expect": {

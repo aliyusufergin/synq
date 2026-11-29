@@ -172,6 +172,13 @@ struct PairingView: View {
             } else if let uri = model.pairingURI {
                 Text("Scan with synq on your phone").font(.headline)
                 QRCode(text: uri.string).frame(width: 240, height: 240)
+                VStack(spacing: 4) {
+                    Text("Key (the phone shows the same)").font(.caption).foregroundStyle(.secondary)
+                    Text(Self.grouped(uri.fingerprint))
+                        .font(.system(.caption, design: .monospaced))
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                }
                 Text("Pairing stays open while this window is shown.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Copy Pairing Link") {
@@ -187,6 +194,14 @@ struct PairingView: View {
         .frame(width: 320)
         .onAppear { model.openPairing() }
         .onDisappear { model.closePairing() }
+    }
+
+    /// The fingerprint in groups of four, as the phone's pairing sheet shows it.
+    static func grouped(_ fp: String) -> String {
+        stride(from: 0, to: fp.count, by: 4).map { i in
+            let a = fp.index(fp.startIndex, offsetBy: i)
+            return String(fp[a..<(fp.index(a, offsetBy: 4, limitedBy: fp.endIndex) ?? fp.endIndex)])
+        }.joined(separator: " ")
     }
 }
 

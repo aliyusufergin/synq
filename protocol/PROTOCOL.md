@@ -119,8 +119,11 @@ client is not paired. The client stores the host fingerprint and the address it 
 Anyone on the network who can reach the host can use up the 3 attempts and close pairing mode.
 That is accepted: it is only a denial of service, and the user can show the QR again.
 
-Unpairing is local: a device deletes the peer's fingerprint. There is no unpair message; the
-peer simply can no longer connect.
+Unpairing: a device deletes the peer's fingerprint, and from then on the peer can no longer
+connect. If a control connection to that peer is open at that moment, the device first sends
+`unpair` (section 7.1) on it and then closes it; the receiver deletes the sender's fingerprint
+too, and a client stops reconnecting. The message is a courtesy: when the peer is unreachable it
+keeps the fingerprint until its user removes it, and its connections are refused meanwhile.
 
 ## 7. Messages
 
@@ -149,6 +152,7 @@ sender should tell its user (for example, "clipboard too large to send").
 | `ping` | both | `n` int | Keepalive. The peer answers `pong` with the same `n`. |
 | `pong` | both | `n` int | Answer to `ping`. |
 | `error` | both | `code` string, `msg` string (optional) | Sent before closing on a protocol error. |
+| `unpair` | both | (none) | The sender has deleted the receiver's fingerprint (section 6) and closes the connection. The receiver deletes the sender's fingerprint. It is valid only on a control connection after the hellos, so it always comes from the pinned peer. |
 
 The client sends `hello` first, the host answers with its own `hello`. Before both hellos are
 exchanged any other message is a protocol error: the receiver sends `error` (`code` =

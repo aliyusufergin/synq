@@ -611,10 +611,13 @@ class MainActivity : Activity() {
         val host = Store(this).host ?: return
         AlertDialog.Builder(this)
             .setTitle("Unpair ${host.name}?")
-            .setMessage("To connect again you will need to pair with a new code.")
+            .setMessage(
+                if (LinkState.connected) "${host.name} will forget this phone too. To connect again you will need to pair with a new code."
+                else "${host.name} isn't reachable right now, so it will keep this phone in its list. Remove it there too: synq menu → Paired Phones → Unpair.\n\nTo connect again you will need to pair with a new code.",
+            )
             .setPositiveButton("Unpair") { _, _ ->
                 Store(this).updateHost { null }
-                SynqService.stop(this)
+                SynqService.unpair(this)
                 tab = null
                 setupOpen = false
                 LinkState.set("Not paired", false)

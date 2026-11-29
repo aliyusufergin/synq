@@ -342,6 +342,48 @@ class InteropTest {
         }
     }
 
+    @Test fun phoneUnpairTellsTheHost() {
+        val (id, _) = pairNew()
+        val events = LinkedBlockingQueue<Any>()
+        val connector = connector(id, events)
+        connector.start()
+        assertEquals("connected:testhost", events.poll(10, TimeUnit.SECONDS))
+        host.expect("connected") { it.str("fp") == id.fingerprint }
+        assertTrue(connector.unpair())
+        host.expect("unpaired") { it.str("fp") == id.fingerprint }
+        host.expect("disconnected") { it.str("fp") == id.fingerprint }
+        assertNull(events.poll(500, TimeUnit.MILLISECONDS))  // stopped: no disconnect report, no reconnect
+        // The host forgot it: a new connection is refused.
+        assertFailsWith<IOException> {
+            rawConnect(id).use { it.send(Message.Hello(1, "phone", "android")); it.receive() }
+        }
+    }
+
+    @Test fun hostUnpairTellsThePhoneAndItStops() {
+        val (id, _) = pairNew()
+        val events = LinkedBlockingQueue<Any>()
+        val connector = connector(id, events)
+        connector.start()
+        try {
+            assertEquals("connected:testhost", events.poll(10, TimeUnit.SECONDS))
+            host.expect("connected") { it.str("fp") == id.fingerprint }
+            host.command("unpair ${id.fingerprint}")
+            host.expect("disconnected") { it.str("fp") == id.fingerprint }
+            assertEquals("unpaired", events.poll(10, TimeUnit.SECONDS))
+            assertNull(events.poll(2, TimeUnit.SECONDS))  // no disconnect report, no reconnect attempts
+            assertTrue(!connector.isConnected)
+        } finally {
+            connector.stop()
+        }
+    }
+
+    @Test fun unpairWhileOfflineReportsNotSent() {
+        val (id, _) = pairNew()
+        val connector = connector(id, LinkedBlockingQueue())
+        assertTrue(!connector.unpair())
+        host.expectNone("unpaired", 300)
+    }
+
     private fun connector(id: LocalIdentity, events: LinkedBlockingQueue<Any>, pingIntervalMs: Long = 600_000,
                           pongTimeoutMs: Long = 30_000) =
         Connector(
@@ -350,6 +392,7 @@ class InteropTest {
                 override fun onConnected(hostName: String, address: InetSocketAddress) { events.put("connected:$hostName") }
                 override fun onMessage(message: Message) { events.put(message) }
                 override fun onDisconnected(reason: String) { events.put("disconnected") }
+                override fun onUnpaired() { events.put("unpaired") }
             },
             pingIntervalMs = pingIntervalMs, pongTimeoutMs = pongTimeoutMs, maxBackoffMs = 1_000,
         )

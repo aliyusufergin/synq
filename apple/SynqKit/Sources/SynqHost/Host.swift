@@ -10,6 +10,9 @@ public enum HostEvent: Sendable {
     case pairingChanged(open: Bool)
     /// A new client was paired. The app must persist the fingerprint.
     case paired(fingerprint: String, name: String)
+    /// The client unpaired itself (PROTOCOL.md section 6). The host has already forgotten it;
+    /// the app must delete the stored fingerprint.
+    case unpaired(fingerprint: String)
     case connected(fingerprint: String, name: String, platform: String)
     case disconnected(fingerprint: String)
     case message(fingerprint: String, Message)
@@ -179,11 +182,17 @@ public final class Host: @unchecked Sendable {
         onEvent(.pairingChanged(open: false))
     }
 
-    /// Forgets a client. Its connections are closed and it can no longer connect.
+    /// Forgets a client. Its connections are closed and it can no longer connect. If it is
+    /// connected, it is told with `unpair` first so it stops reconnecting (section 6).
     public func unpair(_ fingerprint: String) {
-        queue.async {
-            self.paired.remove(fingerprint)
-            for c in self.connections.values where c.fingerprint == fingerprint { c.close() }
+        queue.async { self.forget(fingerprint, tell: true) }
+    }
+
+    private func forget(_ fingerprint: String, tell: Bool) {
+        paired.remove(fingerprint)
+        let session = control[fingerprint]
+        for c in connections.values where c.fingerprint == fingerprint {
+            if tell, c === session { c.sendAndClose(try! Message.unpair.frame()) } else { c.close() }
         }
     }
 
@@ -293,6 +302,9 @@ public final class Host: @unchecked Sendable {
             case .fileOffer(let id, let name, let size): handleOffer(id: id, name: name, size: size, from: fp)
             case .fileResult(let id, let ok, let reason): handleResult(id: id, ok: ok, reason: reason, from: fp)
             case .fileCancel(let id): handleCancel(id: id, from: fp)
+            case .unpair:
+                forget(fp, tell: false)
+                onEvent(.unpaired(fingerprint: fp))
             default: onEvent(.message(fingerprint: fp, message))
             }
         case .handshaking, .data, .closed:

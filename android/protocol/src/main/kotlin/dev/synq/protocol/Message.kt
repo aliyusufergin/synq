@@ -21,6 +21,7 @@ sealed interface Message {
     data class Ping(val n: Long) : Message
     data class Pong(val n: Long) : Message
     data class Error(val code: String, val msg: String? = null) : Message
+    data object Unpair : Message
     data class PairRequest(val token: String, val name: String, val platform: String) : Message
     data class PairOk(val name: String) : Message
     data class PairFail(val reason: String? = null) : Message
@@ -92,6 +93,7 @@ sealed interface Message {
                     time = f.long("time") ?: return null,
                 )
                 "notif.gone" -> NotifGone(f.string("key") ?: return null)
+                "unpair" -> Unpair
                 "notif.dismiss" -> NotifDismiss(f.string("key") ?: return null)
                 "file.offer" -> {
                     val size = f.long("size") ?: return null
@@ -133,6 +135,7 @@ fun Message.toJson(): JsonObject = buildJsonObject {
         }
         is Message.NotifGone -> { put("t", "notif.gone"); put("key", m.key) }
         is Message.NotifDismiss -> { put("t", "notif.dismiss"); put("key", m.key) }
+        Message.Unpair -> put("t", "unpair")
         is Message.FileOffer -> { put("t", "file.offer"); put("id", m.id); put("name", m.name); put("size", m.size) }
         is Message.FileResult -> { put("t", "file.result"); put("id", m.id); put("ok", m.ok); opt("reason", m.reason) }
         is Message.FileCancel -> { put("t", "file.cancel"); put("id", m.id) }

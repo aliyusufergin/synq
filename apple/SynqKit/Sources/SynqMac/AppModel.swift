@@ -145,10 +145,14 @@ final class AppModel {
     }
 
     func unpair(_ fingerprint: String) {
+        host?.unpair(fingerprint)  // tells the phone first if it is connected
+        forget(fingerprint)
+    }
+
+    private func forget(_ fingerprint: String) {
         paired[fingerprint] = nil
         Storage.pairedDevices = paired
         connected[fingerprint] = nil
-        host?.unpair(fingerprint)
         phoneNotifications.forget(fingerprint)
     }
 
@@ -287,6 +291,9 @@ final class AppModel {
                 paired[fp] = name
                 Storage.pairedDevices = paired
             }
+        case .unpaired(let fp):
+            log.notice("phone unpaired itself \(fp.prefix(8), privacy: .public)")
+            forget(fp)
         case .disconnected(let fp):
             log.notice("disconnected \(fp.prefix(8), privacy: .public)")
             connected[fp] = nil

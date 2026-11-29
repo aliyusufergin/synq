@@ -50,6 +50,11 @@ class Connector(
         fun onReceived() {}
         /** An attempt is over and the Connector is about to wait; the app can let the CPU sleep. */
         fun onWaiting() {}
+        /**
+         * The host unpaired this phone (PROTOCOL.md section 6). The Connector has stopped; the app
+         * must delete the stored host.
+         */
+        fun onUnpaired() {}
     }
 
     private val lock = ReentrantLock()
@@ -112,6 +117,21 @@ class Connector(
     fun send(message: Message): Boolean {
         val c = channel ?: return false
         return try { c.send(message); true } catch (e: MessageTooLarge) { false } catch (e: IOException) { c.close(); false }
+    }
+
+    /**
+     * This phone unpaired the host: tells it with `unpair` if a session is up (so the host
+     * forgets this phone too), then stops like [stop]. Off the main thread. Returns whether the
+     * message went out; if not, the host keeps this phone until its user removes it.
+     */
+    fun unpair(): Boolean {
+        lock.withLock {
+            running = false
+            wake.signalAll()
+        }
+        val sent = send(Message.Unpair)
+        channel?.close()
+        return sent
     }
 
     /**
@@ -227,6 +247,10 @@ class Connector(
                     is Message.Pong -> if (m.n == pingN) pongDeadline = 0L
                     is Message.Error -> throw IOException("host error: ${m.code}")
                     is Message.Hello -> {}
+                    is Message.Unpair -> {
+                        running = false  // no onDisconnected, no reconnect
+                        listener.onUnpaired()
+                    }
                     else -> listener.onMessage(m)
                 }
             }

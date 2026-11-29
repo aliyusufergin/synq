@@ -91,6 +91,8 @@ def messages():
     good("clip with valid surrogate pair escape", '{"t":"clip","text":"\\ud83d\\ude42"}', {"t": "clip", "text": "🙂"})
     good("error with msg", {"t": "error", "code": "version", "msg": "need v1"})
     good("error without msg", {"t": "error", "code": "version"})
+    good("unpair", {"t": "unpair"})
+    good("unpair with unknown field", {"t": "unpair", "why": "x"}, {"t": "unpair"})
     good("pair.request", {"t": "pair.request", "token": "AAECAwQFBgcICQoLDA0ODw", "name": "Pixel", "platform": "android"})
     good("pair.ok", {"t": "pair.ok", "name": "Mac"})
     good("pair.fail", {"t": "pair.fail", "reason": "token"})

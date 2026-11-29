@@ -62,6 +62,11 @@ move it to `/Applications` first if you like, then open it from there.
 Both sides show "connected". From then on they find each other by themselves, also after a
 restart (once the phone has been unlocked).
 
+The pairing window also shows the Mac's key in groups of four; the phone's confirmation shows
+the same key. To unpair, use **Unpair** on either side (phone: Settings tab; Mac: menu →
+**Paired Phones**). If the two are connected at that moment, the other side forgets the pairing
+too; otherwise remove it there as well.
+
 ## Phone settings
 
 The synq screen on the phone lists what is still missing:

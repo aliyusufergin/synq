@@ -22,6 +22,7 @@ public enum Message: Equatable, Sendable {
     case ping(n: Int64)
     case pong(n: Int64)
     case error(code: String, msg: String?)
+    case unpair
     case pairRequest(token: String, name: String, platform: String)
     case pairOk(name: String)
     case pairFail(reason: String?)
@@ -106,6 +107,8 @@ public enum Message: Equatable, Sendable {
         case "notif.gone":
             guard let key = f.string("key") else { return nil }
             return .notifGone(key: key)
+        case "unpair":
+            return .unpair
         case "notif.dismiss":
             guard let key = f.string("key") else { return nil }
             return .notifDismiss(key: key)
@@ -134,6 +137,7 @@ public enum Message: Equatable, Sendable {
         case let .ping(n): o = ["t": "ping", "n": n]
         case let .pong(n): o = ["t": "pong", "n": n]
         case let .error(code, msg): o = ["t": "error", "code": code]; o["msg"] = msg
+        case .unpair: o = ["t": "unpair"]
         case let .pairRequest(token, name, platform): o = ["t": "pair.request", "token": token, "name": name, "platform": platform]
         case let .pairOk(name): o = ["t": "pair.ok", "name": name]
         case let .pairFail(reason): o = ["t": "pair.fail"]; o["reason"] = reason

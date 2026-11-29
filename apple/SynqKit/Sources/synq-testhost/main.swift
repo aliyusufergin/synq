@@ -5,7 +5,7 @@
 // stdin commands, one per line:
 //   pair            open pairing mode; prints {"ev":"uri","uri":...}
 //   close           close pairing mode
-//   unpair <fp>     forget a client
+//   unpair <fp>     forget a client (it is told with `unpair` if connected)
 //   drop <fp>       close the client's connections (it stays paired)
 //   send <fp> <json>  send a message on the client's control connection
 //   offer <fp> <path> offer a file to the client; prints {"ev":"offered","id":...}
@@ -33,6 +33,7 @@ let host = Host(identity: identity, name: "testhost", paired: [], port: 0, adver
     case .paired(let fp, let name): emit(["ev": "paired", "fp": fp, "name": name])
     case .connected(let fp, let name, let platform):
         emit(["ev": "connected", "fp": fp, "name": name, "platform": platform])
+    case .unpaired(let fp): emit(["ev": "unpaired", "fp": fp])
     case .disconnected(let fp): emit(["ev": "disconnected", "fp": fp])
     case .message(let fp, let m): emit(["ev": "message", "fp": fp, "msg": m.object])
     case .fileIncoming(let fp, let id, let name, let size):
