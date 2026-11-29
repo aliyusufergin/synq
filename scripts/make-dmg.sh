@@ -22,5 +22,19 @@ tiffutil -cathidpicheck "$tmp/bg.png" "$tmp/bg@2x.png" -out "$tmp/bg.tiff" 2>/de
 
 dmg="apple/build/synq-$version.dmg"
 rm -f "$dmg"
-"$venv/bin/dmgbuild" -s scripts/dmg-settings.py -D app=apple/build/synq.app -D bg="$tmp/bg.tiff" "synq $version" "$dmg"
+"$venv/bin/dmgbuild" -s scripts/dmg-settings.py -D app=apple/build/synq.app -D bg="$tmp/bg.tiff" -D format=UDRW "synq $version" "$tmp/rw.dmg"
+# macOS 26.2's Finder shows no background when the .DS_Store also holds a bookmark to it (pBBk);
+# dmgbuild 1.6.7 stops writing it, but needs Python 3.10+. Drop it here, then compress.
+mkdir "$tmp/mnt"
+hdiutil attach -quiet -nobrowse -noautoopen -mountpoint "$tmp/mnt" "$tmp/rw.dmg"
+"$venv/bin/python" - "$tmp/mnt/.DS_Store" <<'PY'
+import sys
+from ds_store import DSStore
+with DSStore.open(sys.argv[1], "r+") as d:
+    entries = [e for e in d if e.filename == "." and e.code == b"pBBk"]
+    for e in entries:
+        d.delete(e.filename, e.code)
+PY
+hdiutil detach -quiet "$tmp/mnt"
+hdiutil convert -quiet "$tmp/rw.dmg" -format UDZO -o "$dmg"
 echo "Built $dmg"

@@ -14,5 +14,5 @@ show_pathbar = False
 icon_size = 112
 text_size = 13
 icon_locations = {os.path.basename(app): (160, 170), "Applications": (440, 170)}
-format = "UDZO"
+format = defines.get("format", "UDZO")
 filesystem = "HFS+"
