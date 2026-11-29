@@ -211,13 +211,17 @@ final class AppModel {
         case .message(let fp, .ring(let on)):
             if on { ringAnswered = true; ringProblem = nil }
             connected[fp]?.ringing = on
-        case .message: break  // features arrive in later steps
         case .message(_, .url(let s)):
             // Only web links (PROTOCOL.md 7.3); anything else could start an app or open a file.
-            if Self.isWebLink(s), let u = URL(string: s) { NSWorkspace.shared.open(u) }
+            if Self.isWebLink(s), let u = URL(string: s) {
+                log.notice("opening a link from the phone")
+                NSWorkspace.shared.open(u)
+            }
         case .message(_, .clip(let text)):
+            log.notice("text from the phone put on the clipboard")
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
+        case .message: break  // features arrive in later steps; must stay after the specific cases
         case .fileIncoming(_, let id, let name, let size):
             track(FileTask(id: id, name: name, size: size, incoming: true, state: .running(0)))
         case .fileProgress(let id, let bytes):
