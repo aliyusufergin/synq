@@ -1,0 +1,1 @@
+A phone the Mac still remembers can pair again with a new code. The Mac asks before unpairing. Small fixes to unpairing and the description.
